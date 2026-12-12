@@ -1,9 +1,10 @@
 # Repository agent guide
 
-Use `gpt-6-luna / max` for general work and `gpt-6.2-sol / high` for planning or high-reasoning work. Do not route Terra. Do not use native spawn or fan-out; independent helpers require a separate `codex exec` with explicit model, effort, and working directory (implicit cwd inheritance has caused cross-worktree interference).
+Use `gpt-6-luna / max` for general work and `gpt-6.2-sol / high` for planning or high-reasoning work. Do not route Terra. Native subagents: spawn only the read-only roles (plan-high, plan-xhigh, plan-adversary-xhigh, review-pr-high, review-pr-xhigh, security-audit) with `spawn_agent(agent_type=<role>)` after `scripts/codex_role.py b-prep`, and run `scripts/codex_role.py b-check --expect-digest <snapshot_sha256 from b-prep>` afterwards; model/effort application is unverified until TESTS.md r64 U1. Write roles (coder-medium, implement-med, implement-xhigh, core-xhigh) run only through `scripts/codex_role.py exec --workdir <registered worktree>`, never through `spawn_agent`, because spawn_agent has no cwd parameter, subagents inherit the parent sandbox, and implicit cwd inheritance has caused cross-worktree interference.
 
 ## Failure-based permanent prevention rules
 
 - Before publishing a Codex role-template routing change, inspect the full instruction text for duplicated model-family prefixes such as `GPT-6-GPT-6-Luna`.
 - On finding file changes you did not make in a worktree (e.g. rustfmt-only edits of unknown origin), do not revert or commit them — run `scripts/tree_gate.py check` to identify the owning session's claim first (an unverified assumption revert destroyed another writer's uncommitted changes, 2026-09).
 - 같은 수정 무브류 3회 실패 시 증상 패치 추가 금지 — `scripts/neverstuck_gate.py --history`로 무장 판정 먼저(armed면 소급 예측·노브 밴 계약 진입).
+- Codex 하니스 기능(예: `spawn_agent`의 `agent_type`) 부재를 세션 로그 스키마로 판정하기 전에 그 세션의 `~/.codex/agents` TOML·스킬 설치 여부를 먼저 확인한다 — 미설치 세션 스키마는 기능 부재의 증거가 아니다(2026-12 r64: 미설치 세션 관측을 "확정"으로 둔 계획이 ②에서 TESTS-ARCHIVE 10/10 선례로 반려됨).

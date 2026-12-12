@@ -112,14 +112,14 @@ enabled = true
 
 이미 `[agents]`가 있으면 table을 다시 만들지 말고 `enabled = true`만 추가·수정한다. 기존 설치가 `[features]`의 `multi_agent = true`를 쓰며 정상 작동한다면 그대로 유지해도 된다.
 
-`agents.enabled`는 custom role 설정을 활성화할 뿐 native spawn/fan-out을 허용하지 않는다. 이 정책에서 독립 보조 작업은 별도 `codex exec` 프로세스에 모델과 effort를 명시해 실행한다.
+`agents.enabled`는 custom role 설정을 활성화할 뿐이다. 스폰 허용 범위는 다음과 같다. 읽기 역할 6종은 `codex_role.py b-prep`·`b-check --expect-digest <snapshot_sha256>`를 거쳐 `spawn_agent(agent_type=<role>)`로 스폰한다(부모 트리 대상만, model·effort 적용은 실측 전 — TESTS.md r64 U1). 쓰기 역할 4종은 등록된 워크트리에서 `codex_role.py exec`로만 실행한다. 상세는 `platforms/codex.md`의 'Subagent execution'을 따른다.
 
 ### 3. `~/.codex/AGENTS.md` 전역 발동 규칙
 
 기존 내용을 보존하고 다음 단편을 추가한다.
 
 ```markdown
-코딩 작업 착수 전 설치된 `effort-router`를 사용한다. 일반 작업은 GPT-6-Luna max, 계획·고난도 추론은 GPT-6.2-Sol high를 사용한다. Terra는 사용하지 않는다. native spawn/fan-out은 사용하지 않는다.
+코딩 작업 착수 전 설치된 `effort-router`를 사용한다. 일반 작업은 GPT-6-Luna max, 계획·고난도 추론은 GPT-6.2-Sol high를 사용한다. Terra는 사용하지 않는다. 읽기 역할은 `codex_role.py b-prep`·`b-check`를 거친 `spawn_agent(agent_type=<role>)`로만, 쓰기 역할은 등록된 워크트리의 `codex_role.py exec`로만 실행한다(B의 model·effort 적용은 실측 전 — TESTS.md r64 U1).
 `configure_codex_plan.py --apply`는 고정 전역 role 매핑만 적용하고, 변경 후 Codex를 재시작한다. 동일 접근 2회 실패 시 GPT-6.2-Sol high로 검토하고 확정된 구현은 GPT-6-Luna max로 진행한다.
 
 ## 실패 기반 영구 예방 규칙

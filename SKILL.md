@@ -339,7 +339,7 @@ state.json 선택 필드 `tree_claim`: `{"session_id": "<id>", "claimed_utc": "<
 
 ### Codex 전역 라우팅 정책
 
-일반 작업은 `gpt-6-luna / max`, 계획과 고난도 추론은 `gpt-6.2-sol / high`를 사용한다. Terra는 현재 라우팅에 사용하지 않는다. Codex용 custom-agent TOML은 이 매핑을 기록하며, 파일 존재는 호출 권한을 뜻하지 않는다. 이 환경에서는 native spawn/fan-out을 사용하지 않는다.
+일반 작업은 `gpt-6-luna / max`, 계획과 고난도 추론은 `gpt-6.2-sol / high`를 사용한다. Terra는 현재 라우팅에 사용하지 않는다. Codex용 custom-agent TOML은 이 매핑을 기록하며, 파일 존재는 호출 권한을 뜻하지 않는다. Codex 스폰은 두 경로만 쓴다. 읽기 역할은 B(`spawn_agent(agent_type=<role>)`, 스폰 전후 `codex_role.py b-prep`·`b-check`, model·effort 적용은 실측 전 — TESTS.md r64 U1)로, 쓰기 역할은 C(`codex_role.py exec`, 등록 워크트리 전용)로만 실행한다. 상세는 platforms/codex.md의 'Subagent execution'이다.
 
 | 작업 성격 | 모델·에포트 | Codex role |
 |---|---|---|
@@ -379,7 +379,7 @@ state.json 선택 필드 `tree_claim`: `{"session_id": "<id>", "claimed_utc": "<
 
 ## ●●● 팬아웃
 
-Codex 전역 지침은 native spawn/fan-out을 금지한다. 아래 팬아웃 절차는 이를 허용하는 다른 하니스에서만 적용한다. Codex 보조 작업이 명시적으로 허용된 경우 별도 `codex exec` 프로세스와 고정 모델·에포트를 사용한다.
+Codex에서는 아래 팬아웃 절차를 그대로 쓰지 않고 다음으로 치환한다. 읽기 역할(렌즈·리뷰)은 B로 스폰한다: `codex_role.py b-prep` → `spawn_agent(agent_type=<role>)` → `b-check --expect-digest <b-prep의 snapshot_sha256>`(부모 트리 대상만, model·effort 적용은 실측 전 — TESTS.md r64 U1). 다른 트리(워크트리) 대상 읽기 리뷰는 C read-only로 보낸다. B 렌즈 실행 중에는 같은 task-dir로 C exec를 동시에 돌리지 않는다(b-check 오탐 — r64 재리뷰 N1, 동시 C는 저장소 밖 별도 task-dir). 쓰기 병렬은 C(`codex_role.py exec`)만 쓴다. worktree_gate create와 경로 claim이 선행돼야 하고, 자식은 커밋하지 않으며, 커밋은 메인이 한다. 절차 원문은 platforms/codex.md의 'Subagent execution'이다.
 
 
 `plan-adversary-xhigh`를 병렬 스폰, 프롬프트마다 렌즈 1개:
@@ -425,6 +425,7 @@ Codex 전역 지침은 native spawn/fan-out을 금지한다. 아래 팬아웃 �
 ## 3. 실행 메커니즘 (제약)
 
 - **OpenAI model·effort는 Codex custom-agent TOML에 고정**한다. ChatGPT Work에서는 에이전트 스폰 전 모델 선택기에서 같은 조합을 선택한다.
+- **Codex 스폰 경로(r64)** — B는 TOML 역할 스폰이다(`spawn_agent(agent_type=<role>)`, 읽기 6역할, 부모 트리 대상만). C의 model·effort 인자는 `codex_role.py`가 TOML에서 생성하며 호출자가 넘기지 않는다(쓰기 4역할, 등록 워크트리 전용, 읽기 역할 폴백은 read-only). B의 model·effort 적용은 실측 전(TESTS.md r64 U1)이므로 B 산출을 해당 모델 산출이라고 주장하지 않는다.
 - **Claude Code effort는 에이전트 파일 frontmatter에 고정**되며 호출 시 변경할 수 없다. 프록시 환경에서는 조용히 강등될 수 있다.
 - **model override 금지** — 역할 파일의 모델과 다른 모델을 스폰 인자로 덮어쓰지 않는다. 매핑 변경은 역할 파일과 본 표를 함께 고친다.
 - **호출 허가는 화이트리스트** — 테이블 밖 에이전트명(tdd-guide, code-reviewer 등)은 설치 여부와 무관하게 호출 금지.
@@ -530,12 +531,12 @@ Codex와 ChatGPT는 §2의 OpenAI 모델 정책을 직접 적용한다. 다른 �
 | 서브에이전트 | `~/.claude/agents/` + Agent 스폰 | 멀티에이전트 도구(`spawn_agent` 등, 기본 on)·커스텀 에이전트 TOML(`~/.codex/agents/`·`.codex/agents/`) |
 | effort | 에이전트 파일 frontmatter 고정 | `model_reasoning_effort`(low~max, 지원 범위는 모델 의존)·스폰 기본값 `agents.default_subagent_reasoning_effort` |
 | 모델 지정 | 호출 시 `Agent(model:)` 덮어쓰기 | 스폰 시 명시(없으면 `agents.default_subagent_model`) |
-| 팬아웃(§2) | `plan-adversary-xhigh` 병렬 | 독립된 하위 작업이 있을 때 동명 custom agent를 스폰하며 L=3렌즈, XL=5렌즈 |
+| 팬아웃(§2) | `plan-adversary-xhigh` 병렬 | 독립된 하위 작업이 있을 때 동명 custom agent를 스폰하며 L=3렌즈, XL=5렌즈 — 렌즈는 읽기 역할이므로 B(`spawn_agent(agent_type=…)`, r64), 쓰기 병렬은 C(`codex_role.py exec`)만 |
 | 상태·인계(§5) | state.json + 증거번들(스폰 간 인계) | 파일 계약은 하니스 무관 — 수동 운반 시에만 성립 |
 | 컨텍스트 등재 | CLAUDE.md·스킬 | AGENTS.md(`~/.codex/` → 리포 → 하위 디렉터리) + 로컬 Skill |
 
 - **ChatGPT 데스크톱 앱 Codex 화면**: Codex CLI와 같은 로컬 Skill·`config.toml`·custom agents를 사용한다.
-- **ChatGPT Work**: Skill은 사용할 수 있으나 로컬 Codex custom-agent TOML을 전제로 하지 않는다. 에디터의 모델·reasoning control에서 §2 조합을 선택하고, 호스팅 subagent는 실제 독립 병렬 작업이 있을 때만 요청한다.
+- **ChatGPT Work**: Skill은 사용할 수 있으나 로컬 Codex custom-agent TOML을 전제로 하지 않는다. 에디터의 모델·reasoning control에서 §2 조합을 선택하고, 호스팅 subagent는 실제 독립 병렬 작업이 있을 때만 요청한다. 로컬 Codex의 B·C 스폰 경로(platforms/codex.md 'Subagent execution')는 Work에 적용되지 않는다.
 
 - **GLM Coding Plan(Z.ai)**: 하니스가 아니라 Claude Code의 백엔드 교체다 — 적용 대상에 Claude Code가 공식 포함됨. 슬롯 실체가 프록시 매핑을 따르고 effort 강등(§3 실측)이 발생할 수 있다. 이원 모델 정책으로 모든 플랜이 GLM-5.4와 GLM-5.3-Flash를 포함해 3종을 지원한다(docs.z.ai/devpack/overview 2026-11-24) — 라우터 정책은 GLM-5.4와 GLM-5.3-Flash만 쓴다 — 치환 기준과 비전(시각 이해 MCP 번들 — Claude Code `Read` 경로 실측은 `platforms/glm.md`)은 `platforms/glm.md`를 따른다(zcode.md는 동결 어댑터 — 사용 요청 시 본문에서 재생성). 심층(high급) 스폰은 백엔드 동시성 상한 내에서만 병렑한다(GLM-5.4 상한 1 — 5.4는 미실측 보수 기본값 · 팬아웃은 렌즈 직렬화·경량 렌즈 병렬로 치환, `platforms/glm.md`) — 직렬이 기본이며 사용자 발화로 심층 병렬 모드에 진입한다(언제든 즉시 전환·해제 발화 또는 대화 세션 종료까지 지속, 무지정 2).
 - **Claude Code 10세션 토폴로지**: 세션 1 두뇌(메인)·세션 2 감시 Ops(`ops-supervisor`)·세션 3–10 작업 슬롯(심층 1(직렬 기본 — 사용자 발화로 병렬 모드 전환·세션 한정 지속) + 경량 7)의 자율 병렬 운용 형태다 — 슬롯 배정·GLM 동시성 치환·두뇌 프로토콜은 `platforms/CLAUDE.md`를 따른다.

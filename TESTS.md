@@ -302,3 +302,43 @@ RED 실측(테스트 선수정 — Phase 1 시점 S1, exit 1·Ran 33·failures=1
 ②적대검토(3렌즈 — 완전성·기술적 오류·위험): 3렌즈 모두 조건부 승인(HIGH 8·MEDIUM 15·LOW 9·CRITICAL 0). 발견은 전부 확정 번들에 반영했다 — 검사식 S3을 lookahead형으로 교체·S3b `-E`와 기대값 정정·비전 실측 문장·크레딧 배율 공식값·음성 테스트·`main()` 종료 어휘 테스트·배포 보류 고지. 렌즈 2·3은 사용자 발화 "병렬"로 동시 실행했다.
 ④리뷰(`review-pr-xhigh`): CONDITIONAL PASS — claims 4/4 verified · CRITICAL 0·HIGH 0·MEDIUM 1·LOW 8. 메인 후속 수정 2건(문서 전용 — 수정 뒤 S1~P1 재실행 통과): `SKILL.md`:540에 "5.4는 미실측 보수 기본값" 단서 추가, `platforms/glm.md` 슬롯 매핑 문구를 "임의의 `[...]` 접미사"로 정정. 미조치 LOW(유사명 haiku subTest·불일치 메시지 원값 보존 단언·`TESTS-GATES.md`:351 행번 노후·접미사만 있는 값의 메시지 구분)는 과업 번들 후속 개선으로 이월했다.
 검증 핀(`python3 scripts/verify_pin.py --base 55d89e8 --verify-cmd <S1과 동일 명령> --save docs/task-id/r63-glm-54/`): exit 1 — 플래그 `verification_input_modified` 1건. 정당화: 검증 입력 변경 = 위 고지의 테스트 2파일 기대값 갱신 + 신규 테스트 6메서드다(모델 ID 전환의 필수 수반 변경). 감사 파일 = `docs/task-id/r63-glm-54/verify-pin-*.json`(gitignore 대상).
+
+## r64 Codex·ChatGPT 앱 서브에이전트 경로 B·C (2026-12-13)
+
+원 요구: "서브에이전트들이 작업을 해야되는데 코덱스나 chatgpt 앱에서 작동안하는거 같아서" → "B,C ㄱㄱ". 계획 번들 `docs/task-id/r64-codex-subagents/plan.md`(②반려 후 1회 수정판), 앵커 `b84feb284dd0a740c14a3e62c2db148560ea2eda`.
+
+진단(메인 실측): 설계상 Codex native spawn/fan-out 전면 금지(커밋 73d3712, AGENTS.md:3) + Windows Codex 홈(`C:\Users\lemon\.codex`) 미설치 — `CODEX_HOME=/mnt/c/Users/lemon/.codex python3 scripts/verify_global_install.py` exit 1, 누락 16항목. 앱 세션의 `spawn_agent` 스키마에는 역할·cwd 파라미터가 없었다(TOML 미설치 세션 1개 관측). TOML 설치 상태의 `spawn_agent(agent_type=<role>)` 10/10 성공 선례는 TESTS-ARCHIVE.md:123-140.
+
+사용자 결정: 앱 설치 포함 · 쓰기 역할은 C 전용 · Codex CLI는 사용자가 직접 설치.
+
+②적대검토(3렌즈 — 완전성·기술적 오류·위험): 3렌즈 모두 조건부 승인(CRITICAL 0·HIGH 15·MEDIUM 16·LOW 7). 메인 판정 반려 확정(교차 확인 HIGH 복수 + 결정론 확인 2건: TESTS-ARCHIVE.md:123-140, plan.md `.cmd` 인자 자기 모순) → 원 계획 에이전트 1회 수정(H1~H13 반영). 병합표 `docs/task-id/r64-codex-subagents/adversary.md`.
+
+③구현 — 메인 재실행 증거:
+
+| claim | 명령 | 결과 |
+|---|---|---|
+| H1·H3·H4·H6~H9·H11·H12 | `python3 -m unittest discover -s scripts -p 'test_codex_role.py' -k <이름>` (agent_type·role_partition·cmd_args·exit2_requires_unchanged·write_role_registry·b_check·target_outside·binary_resolution·signal_reap) | 9건 각 exit 0 |
+| H5 | `python3 -m unittest discover -s scripts -p 'test_verify_duplicate_detection.py'` | exit 0 |
+| H13 | `python3 -m unittest discover -s scripts -p 'test_codex_routing.py'` | exit 0 |
+| A 무회귀 | `LC_ALL=C timeout 900 python3 -m unittest discover -s scripts -p 'test_*.py'` | exit 0, Ran 538, OK (skipped=1), FAIL/ERROR 0 — 앵커 499 OK(+38 test_codex_role, +1 라우팅 경고 케이스) |
+| B 역할 파일 불변 | `git diff --exit-code b84feb2 -- agents/ platforms/codex-agents/` | exit 0 |
+| C AGENTS.md 보존 | `git diff --numstat b84feb2 -- AGENTS.md` | `1 1` (3행 1줄 교체) |
+| D Windows | Windows Python 3.14 절대 경로로 `test_codex_role.py` | **미검증** — exit 1, errors 36: Windows 시스템 PATH에 git 부재(WinError 2). 래퍼 결함 아님, 테스트 하네스의 git init 실패 |
+
+검증 입력 변경 고지: 신규 `scripts/test_codex_role.py`(래퍼와 같은 스폰이 작성 — 독립 검증 아님) · `scripts/test_deploy_global.py`(미러 수치 174→178, 매니페스트 +2) · `scripts/test_codex_routing.py`(픽스처에 래퍼 복사 + 옛 금지 문장 경고 케이스) · `scripts/test_verify_duplicate_detection.py`(픽스처에 래퍼 복사 — verify_global_install 필수 파일 추가 대응).
+
+사용자 실측(앱 요구 충족 확인 — 설치와 CLI 설치 후, 현재 전부 **미실측**):
+
+| ID | 확인 내용 |
+|---|---|
+| U1 | `agent_type` 스폰이 TOML model·effort를 실제 적용 — 자식 세션 로그의 model·effort 필드 |
+| U2 | 앱 재시작 후 `spawn_agent` 스키마에 `agent_type` 노출 — 읽기 역할 1개로 b-prep → 스폰 → b-check exit 0 |
+| U3 | CLI 설치 후 앱 pwsh에서 `Get-Command codex` 해석 |
+| U4 | ChatGPT 계정으로 `codex_role.py exec --role review-pr-high` exit 0, 이어서 등록 워크트리에서 쓰기 역할 1회 exit 0·변경이 워크트리에만 생김 |
+| U5 | Windows `sandbox="elevated"`와 `--sandbox workspace-write` 동시 동작(U4 쓰기 스모크로 판정) |
+| U6 | 앱 pwsh에서 `Get-Command git` 해석 — codex_role exec·b-prep·worktree_gate의 전제(메인 실측: Windows 시스템 PATH에 git 없음) |
+
+④리뷰(`review-pr-xhigh`) 1회차: CONDITIONAL PASS — gap 2건(HIGH-1 병렬 B 렌즈 b-check 오탐, HIGH-2 읽기 역할 C read-only 폴백 `task_dir_inside_workdir` 차단, 메인 코드 대조 확인) + MEDIUM 7. 재구현 1회(round.review 1)로 반영 — 테스트 48(+10), 바꾼 기존 테스트 4건(출력 경로 b-runs 하위·`--expect-digest` 추가·역할 plan-high→coder-medium·기대 사유 `workdir_not_linked_worktree`). 메인 후속 문서 정합: AGENTS.md:3·SKILL.md:382·README.md:115 `b-check --expect-digest`.
+④재리뷰(2회차): CONDITIONAL PASS — HIGH-1·HIGH-2 해소 재현 확인, 바꾼 테스트 1건(`test_b_check_output_only_change_exit0`) 판별력 상실 지적. 신규 N1 HIGH(B 실행 중 같은 task-dir C exec → b-check 안전측 오탐): 리뷰어 제시 조건 "B·C 동시 실행 금지 명시"를 메인이 문서로 충족(platforms/codex.md:65, SKILL.md:382) — 재구현 예산 소진, 코드 수정은 후속. N2~N8은 codex.md 알려진 한계·번들 후속 개선에 기록.
+검증 핀(`python3 scripts/verify_pin.py --base b84feb284dd0a740c14a3e62c2db148560ea2eda --verify-cmd "python3 -m unittest discover -s scripts -p 'test_*.py'" --save docs/task-id/r64-codex-subagents/`): exit 1 — 플래그 `verification_input_modified` 1건(파일 4: test_codex_role·test_codex_routing·test_deploy_global·test_verify_duplicate_detection), verify_cmd exit 0. 정당화: 위 "검증 입력 변경 고지"의 4파일과 일치 — 해제.
+Phase 5 설치(사용자 승인 후, 메인): 백업 `~/.effort-router-backups/20261213T082237-r64-bootstrap/`(config.toml 원본 cmp 일치) → 부트스트랩(config.toml 루트 키 2 + `[agents] enabled = true`, tomllib 기존 키·테이블 불변 단언 / AGENTS.md 신규 = 승인된 미리보기와 바이트 일치 단언, 원자 교체) → `python3 scripts/deploy_global.py --codex-home /mnt/c/Users/lemon/.codex` exit 0, G1~G4 PASS, changes_total 111, 스냅샷 `~/.effort-router-backups/20261212T232246Z-deploy-8a_56fd0` → `CODEX_HOME=/mnt/c/Users/lemon/.codex python3 scripts/verify_global_install.py` exit 0 `PASS global effort-router installation`, custom agents 10/10. 설치본·Claude 미러의 `scripts/codex_role.py`가 저장소와 cmp 일치. 커밋 없음(사용자 미요청 — 미커밋 작업 트리 기준 배포).
