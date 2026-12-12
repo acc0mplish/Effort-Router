@@ -20,6 +20,8 @@ class CodexRoutingTests(unittest.TestCase):
             shutil.copy(ROOT / 'SKILL.md', skill)
             shutil.copy(ROOT / 'agents/openai.yaml', skill / 'agents')
             shutil.copy(ROOT / 'platforms/codex.md', skill / 'platforms')
+            (skill / 'scripts').mkdir()
+            shutil.copy(ROOT / 'scripts/codex_role.py', skill / 'scripts')
             shutil.copytree(ROOT / 'platforms/codex-agents', home / 'agents')
             (home / 'config.toml').write_text(
                 'model = "gpt-6-luna"\nmodel_reasoning_effort = "max"\n'
@@ -57,6 +59,34 @@ class CodexRoutingTests(unittest.TestCase):
             self.assertEqual(update.returncode, 0, update.stderr)
             self.assertIn('plan-high', update.stdout)
             self.assertEqual(verify().returncode, 0)
+
+
+    def test_retired_spawn_sentence_warns_without_failing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            skill = home / 'skills' / 'effort-router'
+            (skill / 'agents').mkdir(parents=True)
+            (skill / 'platforms').mkdir()
+            (skill / 'scripts').mkdir()
+            shutil.copy(ROOT / 'SKILL.md', skill)
+            shutil.copy(ROOT / 'agents/openai.yaml', skill / 'agents')
+            shutil.copy(ROOT / 'platforms/codex.md', skill / 'platforms')
+            shutil.copy(ROOT / 'scripts/codex_role.py', skill / 'scripts')
+            shutil.copytree(ROOT / 'platforms/codex-agents', home / 'agents')
+            (home / 'config.toml').write_text(
+                'model = "gpt-6-luna"\nmodel_reasoning_effort = "max"\n'
+                '[agents]\nenabled = true\n')
+            (home / 'AGENTS.md').write_text(
+                'effort-router GPT-6-Luna GPT-6.2-Sol max 실패 기반 영구 예방 규칙 '
+                '과거 실패 1건 CLAUDE.md .cursorrules\n'
+                'native spawn/fan-out은 사용하지 않는다.')
+            result = subprocess.run(
+                [sys.executable, str(ROOT / 'scripts/verify_global_install.py')],
+                env=dict(os.environ, CODEX_HOME=str(home)),
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn('warning: retired spawn sentence', result.stdout)
+            self.assertIn('PASS global effort-router installation', result.stdout)
 
 
 if __name__ == '__main__':

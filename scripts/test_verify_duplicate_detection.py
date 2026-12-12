@@ -17,6 +17,8 @@ def _fixture(home: Path) -> None:
     shutil.copy(ROOT / 'SKILL.md', skill)
     shutil.copy(ROOT / 'agents/openai.yaml', skill / 'agents')
     shutil.copy(ROOT / 'platforms/codex.md', skill / 'platforms')
+    (skill / 'scripts').mkdir()
+    shutil.copy(ROOT / 'scripts/codex_role.py', skill / 'scripts')
     shutil.copytree(ROOT / 'platforms/codex-agents', home / 'agents')
     (home / 'config.toml').write_text(
         'model = "gpt-6-luna"\nmodel_reasoning_effort = "max"\n'

@@ -9,6 +9,9 @@ from pathlib import Path
 
 from configure_codex_plan import expected_agents
 
+# r64: 옛 금지 문구는 경고만 낸다(exit 불변 — H13). 치환은 하지 않는다.
+RETIRED_SPAWN_SENTENCE = 'native spawn/fan-out은 사용하지 않는다'
+
 
 def load_toml(path: Path) -> dict:
     with path.open('rb') as handle:
@@ -40,7 +43,8 @@ def main() -> int:
     codex_home = Path(os.environ.get('CODEX_HOME', Path.home() / '.codex')).expanduser()
     failures: list[str] = []
     skill_dir = codex_home / 'skills' / 'effort-router'
-    for relative in ('SKILL.md', 'agents/openai.yaml', 'platforms/codex.md'):
+    for relative in ('SKILL.md', 'agents/openai.yaml', 'platforms/codex.md',
+                     'scripts/codex_role.py'):
         if not (skill_dir / relative).is_file():
             failures.append(f'missing {skill_dir / relative}')
 
@@ -81,6 +85,8 @@ def main() -> int:
         ):
             if marker not in text:
                 failures.append(f'AGENTS.md missing marker: {marker}')
+        if RETIRED_SPAWN_SENTENCE in text:
+            print(f'warning: retired spawn sentence in {global_agents}')
 
     agent_dir = codex_home / 'agents'
     for name, (model, effort) in expected_agents().items():
