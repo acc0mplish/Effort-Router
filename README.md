@@ -8,7 +8,7 @@
 
 # effort-router
 
-작업의 규모·위험도를 티어(S/M/L/XL)로 판정하고 단계별 모델·에포트를 배정하는 Codex · ChatGPT · Claude Code · Gemini(Google Antigravity) Skill. Codex는 일반 작업에 GPT-6-Luna max·계획 및 고난도 추론에 GPT-6.2-Sol high를 사용하고, Gemini / Antigravity는 메인 Argon Medium · 루틴 구현 Hydrogen High · 임계경로 코어 및 간이 리뷰 Argon High · 계획 및 심층 검토 Carbon High 4조합을 사용한다.
+작업의 규모·위험도를 티어(S/M/L/XL)로 판정하고 단계별 모델·에포트를 배정하는 Codex · ChatGPT · Claude Code · Gemini(Google Antigravity) Skill. Codex는 일반 작업에 GPT-6-Luna max·계획 및 고난도 추론에 GPT-6.2-Sol high(서브에이전트 역할은 Sol medium)를 사용하고, Gemini / Antigravity는 메인 Argon Medium · 루틴 구현 Hydrogen High · 임계경로 코어 및 간이 리뷰 Argon High · 계획 및 심층 검토 Carbon High 4조합을 사용한다.
 
 ```text
 Decision(티어 판정) → Requirement → Acceptance → Task → Evidence → Learning
@@ -290,13 +290,14 @@ python3 scripts/dashboard_server.py --port 0   # OS 할당 포트 — stdout REA
 
 ## 모델 매핑
 
-5케이스(① Claude Code · ② Claude Code + GLM · ③ ChatGPT 앱 & Codex · ④ ZCode · ⑤ Gemini / Antigravity)에서 허용하는 조합은 13개뿐이다. 역할 파일과 어댑터는 이 밖의 조합을 쓰지 않는다(`scripts/test_model_combos.py`가 강제).
+5케이스(① Claude Code · ② Claude Code + GLM · ③ ChatGPT 앱 & Codex · ④ ZCode · ⑤ Gemini / Antigravity)에서 허용하는 조합은 14개뿐이다. 역할 파일과 어댑터는 이 밖의 조합을 쓰지 않는다(`scripts/test_model_combos.py`가 강제).
 
 | 케이스 | 허용 조합 | 역할 배분 |
 |---|---|---|
 | ③ ChatGPT·Codex | `gpt-6-luna / max` | **일반 구현 — 항상 기본값** (`coder-medium`·`implement-med`·`implement-xhigh`·`core-xhigh`) |
-| ③ ChatGPT·Codex | `gpt-6.2-sol / high` | 계획·검토·보안 판정 (`plan-*`·`review-pr-xhigh`·`security-audit`) |
-| ③ ChatGPT·Codex | `gpt-6.2-sol / low` | S/M 간이 리뷰 (`review-pr-high`) |
+| ③ ChatGPT·Codex | `gpt-6.2-sol / medium` | 서브에이전트 계획·검토·리뷰·보안 (`plan-*`·`review-pr-*`·`security-audit`) |
+| ③ ChatGPT·Codex | `gpt-6.2-sol / high` | 메인 세션 전용 — 계획·고난도·§3 미해결 검토 |
+| ③ ChatGPT·Codex | `gpt-6.2-sol / low` | 메인 세션 전용 — ChatGPT Work 간이 판정 |
 | ① Claude Code | `haiku-5.5 / high` | 코드 구현 전용 (`coder-medium`·`implement-med`) |
 | ① Claude Code | `sonnet / high` | 임계경로 구현·코어 (`implement-xhigh`·`core-xhigh`·`ops-supervisor`) |
 | ① Claude Code | `opus-5.5 / high` | 계획·검토·보안 (`plan-*`·`review-pr-*`·`security-audit`) |

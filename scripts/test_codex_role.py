@@ -456,7 +456,7 @@ class CmdArgsTests(Fixture):
         self.assertEqual(code, 0, payload)
         argv = self.dump('ok')['argv']
         self.assertTrue(all('"' not in item for item in argv))
-        self.assertIn('model_reasoning_effort=high', argv)
+        self.assertIn(f"model_reasoning_effort={expected_agents()['plan-high'][1]}", argv)
         self.assertIn('agents.enabled=false', argv)
         self.assertEqual(argv[argv.index('--sandbox') + 1], 'read-only')
         self.assertEqual(argv[argv.index('-C') + 1], str(self.wt))

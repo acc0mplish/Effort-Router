@@ -17,10 +17,13 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / 'scripts') not in sys.path:
     sys.path.insert(0, str(ROOT / 'scripts'))
 
+import configure_codex_plan  # noqa: E402
 import verify_gemini_install  # noqa: E402
 
 ALLOWED_CLAUDE = {('opus', 'high'), ('sonnet', 'high'), ('haiku', 'high')}
-ALLOWED_CODEX = {('gpt-6-luna', 'max'), ('gpt-6.2-sol', 'high'), ('gpt-6.2-sol', 'low')}
+ALLOWED_CODEX = {('gpt-6-luna', 'max'), ('gpt-6.2-sol', 'high'), ('gpt-6.2-sol', 'medium'), ('gpt-6.2-sol', 'low')}
+# r65: 서브에이전트 역할 TOML이 쓸 수 있는 조합은 정확히 이 2종이다. sol/high·low는 메인 세션 전용.
+ALLOWED_CODEX_SUBAGENT = {('gpt-6-luna', 'max'), ('gpt-6.2-sol', 'medium')}
 ALLOWED_GLM = {('glm-5.4', 'max'), ('glm-5.4', 'high'), ('glm-5.3-flash', 'max')}
 # 주의: Gemini 쌍은 Claude/Codex/GLM의 (model, effort)가 아니라
 # 확정 목표 모델 슬러그와 Antigravity 서브에이전트 로더 티어의 (target_slug, subagent_tier) 쌍이다.
@@ -66,7 +69,18 @@ class CodexCombosTests(unittest.TestCase):
         self.assertTrue(pairs, 'platforms/codex-agents/*.toml 이 없다')
         for name, pair in pairs.items():
             with self.subTest(role=name):
-                self.assertIn(pair, ALLOWED_CODEX, f'{name}: {pair} 는 허용 조합 밖')
+                self.assertIn(pair, ALLOWED_CODEX_SUBAGENT, f'{name}: {pair} 는 서브에이전트 허용 조합 밖')
+
+    def test_codex_subagent_combo_set_is_closed(self):
+        # (a) 서브에이전트 집합은 전체 Codex 허용 집합의 부분집합이다.
+        self.assertLessEqual(ALLOWED_CODEX_SUBAGENT, ALLOWED_CODEX)
+        # (b) TOML 10종이 실제로 쓰는 조합은 정확히 서브에이전트 2종이다.
+        self.assertEqual(set(read_codex_pairs().values()), ALLOWED_CODEX_SUBAGENT)
+        # (c) 단일 원천(configure_codex_plan.expected_agents)과 이 테스트의 분포표가 일치한다.
+        self.assertEqual(
+            configure_codex_plan.expected_agents(),
+            {k.removesuffix('.toml'): v for k, v in EXPECTED_CODEX_ROLE.items()},
+        )
 
     def test_general_work_defaults_to_luna_max(self):
         pairs = read_codex_pairs()
@@ -77,11 +91,12 @@ class CodexCombosTests(unittest.TestCase):
 
 class ComboSetTests(unittest.TestCase):
     def test_allowed_sets_match_user_decision(self):
-        self.assertEqual(len(ALLOWED_CLAUDE | ALLOWED_CODEX | ALLOWED_GLM), 9)
-        self.assertEqual(len(ALLOWED_CLAUDE | ALLOWED_CODEX | ALLOWED_GLM | ALLOWED_GEMINI), 13)
+        self.assertEqual(len(ALLOWED_CLAUDE | ALLOWED_CODEX | ALLOWED_GLM), 10)
+        self.assertEqual(len(ALLOWED_CLAUDE | ALLOWED_CODEX | ALLOWED_GLM | ALLOWED_GEMINI), 14)
 
 
-# 역할 배분 (사용자 지시 2026-10-12): haiku = 코드 구현 전용, sol low = S/M 간이 리뷰
+# 역할 배분 (사용자 지시 2026-10-12): haiku = 코드 구현 전용, sol low = S/M 간이 리뷰 (Codex sol low는 r65 이전 — 아래 r65 줄이 대체)
+# r65 (사용자 지시 2026-12-13): Codex 서브에이전트 역할은 luna/max·sol/medium 2종만. Sol 6역할 high·low → medium
 EXPECTED_CLAUDE_ROLE = {
     'coder-medium.md': ('haiku', 'high'),
     'implement-med.md': ('haiku', 'high'),
@@ -100,12 +115,12 @@ EXPECTED_CODEX_ROLE = {
     'implement-med.toml': ('gpt-6-luna', 'max'),
     'implement-xhigh.toml': ('gpt-6-luna', 'max'),
     'core-xhigh.toml': ('gpt-6-luna', 'max'),
-    'plan-high.toml': ('gpt-6.2-sol', 'high'),
-    'plan-xhigh.toml': ('gpt-6.2-sol', 'high'),
-    'plan-adversary-xhigh.toml': ('gpt-6.2-sol', 'high'),
-    'review-pr-high.toml': ('gpt-6.2-sol', 'low'),
-    'review-pr-xhigh.toml': ('gpt-6.2-sol', 'high'),
-    'security-audit.toml': ('gpt-6.2-sol', 'high'),
+    'plan-high.toml': ('gpt-6.2-sol', 'medium'),
+    'plan-xhigh.toml': ('gpt-6.2-sol', 'medium'),
+    'plan-adversary-xhigh.toml': ('gpt-6.2-sol', 'medium'),
+    'review-pr-high.toml': ('gpt-6.2-sol', 'medium'),
+    'review-pr-xhigh.toml': ('gpt-6.2-sol', 'medium'),
+    'security-audit.toml': ('gpt-6.2-sol', 'medium'),
 }
 EXPECTED_GLM_ROLE = {
     'coder-medium': ('glm-5.3-flash', 'max'),

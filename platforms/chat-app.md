@@ -22,7 +22,9 @@ ChatGPT Work에서도 Skill을 사용할 수 있지만, 로컬 Codex custom-agen
 | 명세·계획·스펙 검토·문제 분석·해결안 판정·동일 접근 2회 실패·보안/고위험 판정 | `gpt-6.2-sol / high` |
 | 간이 판정(텍스트·스타일 등 경량 검토) | `gpt-6.2-sol / low` |
 
-`max`는 한 문제를 깊게 푸는 모드다. 이 라우팅에서는 `Ultra`를 사용하지 않는다. 스폰은 §1 Codex 화면에서만 codex.md의 B·C 경로로 허용되며, B·C 경로는 ChatGPT Work에 적용되지 않는다. 앱 UI 명칭과 허용값은 공식 문서상 Light→Ultra 어휘이므로 `max`의 실제 노출 여부는 앱 설정에서 확인한다.
+ChatGPT Work 호스팅 subagent를 요청할 때 그 모델 선택기는 `gpt-6-luna / max` 또는 `gpt-6.2-sol / medium`으로 둔다(선택기가 없으면 적용 미확인으로 기록).
+
+`max`는 한 문제를 깊게 푸는 모드다. 이 라우팅에서는 `Ultra`를 사용하지 않는다. 스폰은 §1 Codex 화면에서만 codex.md의 B·C 경로로 허용되며(Codex 화면 서브에이전트 역할은 `gpt-6-luna / max`·`gpt-6.2-sol / medium`만 — codex.md 역할 표), B·C 경로는 ChatGPT Work에 적용되지 않는다. 앱 UI 명칭과 허용값은 공식 문서상 Light→Ultra 어휘이므로 `max`의 실제 노출 여부는 앱 설정에서 확인한다.
 
 문서 산출 과제(설계·디자인·계획 문서)도 §1 L 고정 승격 대상이다 — Work의 호스팅 subagent는 실제 독립 병렬 작업이 있을 때만 요청하므로(SKILL.md §6 ChatGPT Work), 그런 작업이 없으면 본문 ●●● 폴백(메인 세션 셀프 3렌즈 순차 검토, 팬아웃 라인 `ON: 셀프 3렌즈 순차` 표기)로 이행한다.
 

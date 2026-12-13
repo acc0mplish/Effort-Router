@@ -33,14 +33,16 @@ If `[agents]` already exists, update its `enabled` value instead of adding a dup
 | `implement-med` | `gpt-6-luna` | `max` |
 | `implement-xhigh` | `gpt-6-luna` | `max` |
 | `core-xhigh` | `gpt-6-luna` | `max` |
-| `plan-high` | `gpt-6.2-sol` | `high` |
-| `plan-xhigh` | `gpt-6.2-sol` | `high` |
-| `plan-adversary-xhigh` | `gpt-6.2-sol` | `high` |
-| `review-pr-high` | `gpt-6.2-sol` | `low` |
-| `review-pr-xhigh` | `gpt-6.2-sol` | `high` |
-| `security-audit` | `gpt-6.2-sol` | `high` |
+| `plan-high` | `gpt-6.2-sol` | `medium` |
+| `plan-xhigh` | `gpt-6.2-sol` | `medium` |
+| `plan-adversary-xhigh` | `gpt-6.2-sol` | `medium` |
+| `review-pr-high` | `gpt-6.2-sol` | `medium` |
+| `review-pr-xhigh` | `gpt-6.2-sol` | `medium` |
+| `security-audit` | `gpt-6.2-sol` | `medium` |
 
-Use `gpt-6-luna / max` for general work and `gpt-6.2-sol / high` for planning or high-reasoning work. Terra is not used. Custom-agent files record the mapping; their presence does not authorize a spawn.
+Use `gpt-6-luna / max` for general work; in the main session, use `gpt-6.2-sol / high` for planning or high-reasoning work. Terra is not used. Custom-agent files record the mapping; their presence does not authorize a spawn. Subagent roles use only `gpt-6-luna / max` and `gpt-6.2-sol / medium`; `gpt-6.2-sol / high` is for the main session.
+
+Sol roles at medium reason less deeply than the former high; when depth matters, do the work directly in a main session at `gpt-6.2-sol / high` (spawning from there follows the interim rule in Subagent execution).
 
 The updater changes only the bare `model` and `model_reasoning_effort` keys in role TOMLs, preserves other content, and backs up changed files:
 
@@ -55,7 +57,7 @@ Only two paths are authorized. Anything else is not. The same policy appears in 
 
 Wrapper: `<skill-dir>/scripts/codex_role.py` (stdlib-only). On Windows run it from pwsh as `python <skill-dir>\scripts\codex_role.py ...`. The wrapper reads model and effort from the role TOMLs; they are never passed as arguments.
 
-**B — read-only roles via `spawn_agent`** (plan-high, plan-xhigh, plan-adversary-xhigh, review-pr-high, review-pr-xhigh, security-audit). Model and effort application is conditional: it is unverified until TESTS.md r64 U1.
+**B — read-only roles via `spawn_agent`** (plan-high, plan-xhigh, plan-adversary-xhigh, review-pr-high, review-pr-xhigh, security-audit). Model and effort application is conditional: it is unverified until TESTS.md r64 U1. Interim rule (until r64 U1 is measured): if the main session is not `gpt-6-luna / max`, run Sol roles through C read-only (`codex_role.py exec`), not B — a B child inherits the parent model/effort when the TOML is not applied.
 
 1. `python3 <skill-dir>/scripts/codex_role.py b-prep --role <role> --repo <repo> --task-dir <task-dir> --brief <brief.md> [--target <dir>] [--output <path>]`. This records the repo fingerprint (ignored files included, `.git` and the whole `<task-dir>/b-runs/` excluded) under `<task-dir>/b-runs/<UTC>-<role>/snapshot.json` and prints a `spawn_agent` payload `{agent_type: <role>, task_name: <role>, message, fork_turns: "none"}` plus `snapshot_sha256`. The payload has no model argument. `--output`, if given, must be under `<task-dir>/b-runs/` (`output_outside_b_runs`). `--target` only scopes the message; the fingerprint always covers the repo.
 2. Call `spawn_agent` with that payload. Do not pass model or reasoning_effort.

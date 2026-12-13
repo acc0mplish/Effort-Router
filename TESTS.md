@@ -342,3 +342,18 @@ RED 실측(테스트 선수정 — Phase 1 시점 S1, exit 1·Ran 33·failures=1
 ④재리뷰(2회차): CONDITIONAL PASS — HIGH-1·HIGH-2 해소 재현 확인, 바꾼 테스트 1건(`test_b_check_output_only_change_exit0`) 판별력 상실 지적. 신규 N1 HIGH(B 실행 중 같은 task-dir C exec → b-check 안전측 오탐): 리뷰어 제시 조건 "B·C 동시 실행 금지 명시"를 메인이 문서로 충족(platforms/codex.md:65, SKILL.md:382) — 재구현 예산 소진, 코드 수정은 후속. N2~N8은 codex.md 알려진 한계·번들 후속 개선에 기록.
 검증 핀(`python3 scripts/verify_pin.py --base b84feb284dd0a740c14a3e62c2db148560ea2eda --verify-cmd "python3 -m unittest discover -s scripts -p 'test_*.py'" --save docs/task-id/r64-codex-subagents/`): exit 1 — 플래그 `verification_input_modified` 1건(파일 4: test_codex_role·test_codex_routing·test_deploy_global·test_verify_duplicate_detection), verify_cmd exit 0. 정당화: 위 "검증 입력 변경 고지"의 4파일과 일치 — 해제.
 Phase 5 설치(사용자 승인 후, 메인): 백업 `~/.effort-router-backups/20261213T082237-r64-bootstrap/`(config.toml 원본 cmp 일치) → 부트스트랩(config.toml 루트 키 2 + `[agents] enabled = true`, tomllib 기존 키·테이블 불변 단언 / AGENTS.md 신규 = 승인된 미리보기와 바이트 일치 단언, 원자 교체) → `python3 scripts/deploy_global.py --codex-home /mnt/c/Users/lemon/.codex` exit 0, G1~G4 PASS, changes_total 111, 스냅샷 `~/.effort-router-backups/20261212T232246Z-deploy-8a_56fd0` → `CODEX_HOME=/mnt/c/Users/lemon/.codex python3 scripts/verify_global_install.py` exit 0 `PASS global effort-router installation`, custom agents 10/10. 설치본·Claude 미러의 `scripts/codex_role.py`가 저장소와 cmp 일치. 커밋 없음(사용자 미요청 — 미커밋 작업 트리 기준 배포).
+
+## r65 Codex 서브에이전트 조합 2종 제한 (2026-12-13)
+
+- 요구: 서브에이전트는 `gpt-6-luna / max`·`gpt-6.2-sol / medium` 두 조합만 쓴다. 메인 세션 Sol 사용처(sol/high·low)는 사용자 결정으로 유지했다.
+- 변경: 역할 TOML 10종 중 Sol 6역할(`plan-high`·`plan-xhigh`·`plan-adversary-xhigh`·`review-pr-high`·`review-pr-xhigh`·`security-audit`)의 `model_reasoning_effort`를 `medium`으로 바꿨다(각 1행). `implement-xhigh.toml` 지시문의 Sol 표기를 medium으로 맞췄다. Luna 4역할은 무변경.
+- 단일 원천: `scripts/configure_codex_plan.py`의 `EXPECTED_AGENTS`. `verify_global_install.py`·`deploy_global.py`·`codex_role.py`는 `expected_agents()`에서 값을 받는다. `test_codex_role.py`의 459행 기대값은 `expected_agents()` 파생식으로 바꿨다(하드코딩 제거).
+- 기준선: Phase 0 전체 suite `Ran 548 tests … OK (skipped=1)`. 변경 후: `Ran 549 tests … OK (skipped=1)`(신규 테스트 1건 포함, 명령 원문은 `impl/p4.txt`).
+- 신규 테스트: `test_model_combos.py`의 `test_codex_subagent_combo_set_is_closed` — 서브에이전트 집합이 Codex 허용 집합의 부분집합이고, TOML이 쓰는 조합이 정확히 두 조합이며, 단일 원천과 분포표가 일치함을 검사한다.
+- 역할명·파일명의 `-xhigh`·`-high` 접미는 계약 식별자로 존치한다(r31 선례, 본 파일 `## r31` 절). effort 표기만 바뀌었다.
+- 임시 규칙(B 상속): B 경로의 model·effort 적용은 r64 U1 실측 전이다. 그래서 메인 세션이 `gpt-6-luna / max`가 아니면 Sol 역할을 B가 아니라 C read-only로 실행한다(SKILL 임시 규칙, codex.md Interim rule, AGENTS.md V7).
+- U1 실측 조건: Sol 역할 실측은 부모 세션 `gpt-6-luna / max`에서 한다. 부모가 medium이면 상속과 적용을 구별할 수 없다.
+- ChatGPT Work 호스팅 subagent는 TOML로 통제되지 않는다. 요청할 때 모델 선택기를 두 조합 중 하나로 두라는 지침만 넣었다(선택기가 없으면 적용 미확인으로 기록). 측정은 후속 과제 A3.
+- 품질 고지: Sol 계획·적대검토·보안감사의 추론 깊이가 high에서 medium으로 낮아진다. 깊이가 필요하면 메인 세션 `gpt-6.2-sol / high`에서 직접 수행한다(SKILL·codex.md에 고지).
+- 설치 결과: `docs/task-id/r65-codex-sol-medium/install/`(pre-verify.out·dry-run.json·approval.md·deploy.json·post-verify.out·smoke.out·idempotent.json)
+- 검증 증거: `docs/task-id/r65-codex-sol-medium/impl/p1.txt`~`p4.txt`(명령 원문·exit code).

@@ -312,15 +312,16 @@ state.json 선택 필드 `tree_claim`: `{"session_id": "<id>", "claimed_utc": "<
 
 **테이블 확장 판정**: 신규 에이전트 등재는 독립된 권한과 별도 검증 가능한 판단을 내놓을 때만 한다.
 
-### 5케이스 허용 모델·effort 조합 (사용자 확정 2026-10-12 · r58 Gemini 추가 2026-11-18 · GLM 모델명 2026-11-26 갱신)
+### 5케이스 허용 모델·effort 조합 (사용자 확정 2026-10-12 · r58 Gemini 추가 2026-11-18 · GLM 모델명 2026-11-26 갱신 · r65 Codex 서브에이전트 2종 제한 2026-12-13)
 
-5케이스 = ① Claude Code · ② Claude Code + GLM 백엔드 · ③ ChatGPT 앱 & Codex · ④ Z.ai 앱(ZCode) · ⑤ Gemini / Antigravity. 허용 조합은 아래 13개뿐이다 — 역할 파일·어댑터·Output Contract 어디에도 이 밖의 조합을 쓰지 않는다(계약 테스트 `scripts/test_model_combos.py`로 강제).
+5케이스 = ① Claude Code · ② Claude Code + GLM 백엔드 · ③ ChatGPT 앱 & Codex · ④ Z.ai 앱(ZCode) · ⑤ Gemini / Antigravity. 허용 조합은 아래 14개뿐이다 — 역할 파일·어댑터·Output Contract 어디에도 이 밖의 조합을 쓰지 않는다(계약 테스트 `scripts/test_model_combos.py`로 강제). ③ 역할 파일(서브에이전트)은 그중 `gpt-6-luna / max`·`gpt-6.2-sol / medium` 2개만 쓴다.
 
 | 케이스 | 허용 조합 | 기본 용도 |
 |---|---|---|
 | ③ ChatGPT·Codex | `gpt-6-luna / max` | **일반 작업 — 항상 기본값** |
-| ③ ChatGPT·Codex | `gpt-6.2-sol / high` | 계획·검토·고난도·보안 판정 |
-| ③ ChatGPT·Codex | `gpt-6.2-sol / low` | S/M 간이 리뷰 (`review-pr-high`) |
+| ③ ChatGPT·Codex | `gpt-6.2-sol / medium` | 서브에이전트 계획·검토·리뷰·보안 (`plan-*`·`review-pr-*`·`security-audit`) |
+| ③ ChatGPT·Codex | `gpt-6.2-sol / high` | 메인 세션 전용 — 계획·고난도·§3 미해결 검토 |
+| ③ ChatGPT·Codex | `gpt-6.2-sol / low` | 메인 세션 전용 — ChatGPT Work 간이 판정 |
 | ① Claude Code | `opus-5.5 / high` | 계획·검토·리뷰·보안 (opus 슬롯) |
 | ① Claude Code | `haiku-5.5 / high` | 코드 구현 전용 (`coder-medium`·`implement-med`) |
 | ① Claude Code | `sonnet / high` | 임계경로 구현·코어 (`implement-xhigh`·`core-xhigh`·`ops-supervisor`) |
@@ -333,19 +334,21 @@ state.json 선택 필드 `tree_claim`: `{"session_id": "<id>", "claimed_utc": "<
 | ⑤ Gemini·Antigravity | `gemini-4-argon-high (pro)` | XL 임계경로·코어 구현 (`implement-xhigh` · `core-xhigh`) · S/M 간이 리뷰 (`review-pr-high`) |
 | ⑤ Gemini·Antigravity | `gemini-4-carbon-high (pro)` | 계획·적대검토·심층 리뷰·보안감사 (`plan-*` · `review-pr-xhigh` · `security-audit`) |
 
+- ③ 서브에이전트에는 sol/high·low를 쓰지 않는다. 두 조합은 메인 세션 전용이다.
+- Sol 역할의 medium 전환은 계획·적대검토·보안감사의 추론 깊이를 낮춘다 — 깊이가 필요하면 메인 세션 `gpt-6.2-sol / high`에서 직접 수행한다(스폰은 §2 Codex 정책의 임시 규칙을 따른다).
 - 케이스 ②·④는 모델 선택이 메인 세션 단일(스폰에 모델 인자 없음)이므로 과업 단위로 전환한다.
 - Antigravity `agents/*.md` 로더는 `model: inherit|pro|flash|flash_lite` 4종 티어만 허용하므로 정확한 슬러그(`gemini-4-hydrogen-high`·`gemini-4-argon-high`·`gemini-4-carbon-high`) 강제 시 `agy -p --model <슬러그>` 또는 `swarm(action="add", model="<슬러그>")`를 사용한다(`platforms/gemini.md`).
 - `gpt-6-luna / max`는 상시 기본이다 — 다른 조합은 위 용도에 해당할 때만 쓴다.
 
 ### Codex 전역 라우팅 정책
 
-일반 작업은 `gpt-6-luna / max`, 계획과 고난도 추론은 `gpt-6.2-sol / high`를 사용한다. Terra는 현재 라우팅에 사용하지 않는다. Codex용 custom-agent TOML은 이 매핑을 기록하며, 파일 존재는 호출 권한을 뜻하지 않는다. Codex 스폰은 두 경로만 쓴다. 읽기 역할은 B(`spawn_agent(agent_type=<role>)`, 스폰 전후 `codex_role.py b-prep`·`b-check`, model·effort 적용은 실측 전 — TESTS.md r64 U1)로, 쓰기 역할은 C(`codex_role.py exec`, 등록 워크트리 전용)로만 실행한다. 상세는 platforms/codex.md의 'Subagent execution'이다.
+일반 작업은 `gpt-6-luna / max`, 메인 세션의 계획과 고난도 추론은 `gpt-6.2-sol / high`를 사용한다. 서브에이전트 역할은 `gpt-6-luna / max`·`gpt-6.2-sol / medium` 두 조합만 쓴다. Terra는 현재 라우팅에 사용하지 않는다. Codex용 custom-agent TOML은 이 매핑을 기록하며, 파일 존재는 호출 권한을 뜻하지 않는다. Codex 스폰은 두 경로만 쓴다. 읽기 역할은 B(`spawn_agent(agent_type=<role>)`, 스폰 전후 `codex_role.py b-prep`·`b-check`, model·effort 적용은 실측 전 — TESTS.md r64 U1)로, 쓰기 역할은 C(`codex_role.py exec`, 등록 워크트리 전용)로만 실행한다. 임시 규칙(r64 U1 실측 전): 메인 세션이 `gpt-6-luna / max`가 아니면 Sol 역할은 B가 아니라 C read-only(`codex_role.py exec`)로 실행한다 — B 자식은 TOML 미적용 시 부모 model·effort를 상속한다. 상세는 platforms/codex.md의 'Subagent execution'이다.
 
 | 작업 성격 | 모델·에포트 | Codex role |
 |---|---|---|
 | 모든 일반 구현·조사·테스트·검증 | `gpt-6-luna / max` | `coder-medium`, `implement-med`, `implement-xhigh`, `core-xhigh` |
-| 계획·명세·아키텍처 | `gpt-6.2-sol / high` | `plan-high`, `plan-xhigh` |
-| 계획 검토·리뷰·고난도 추론·보안 판정 | `gpt-6.2-sol / high` | `plan-adversary-xhigh`, `review-pr-*`, `security-audit` |
+| 계획·명세·아키텍처 | `gpt-6.2-sol / medium` | `plan-high`, `plan-xhigh` |
+| 계획 검토·리뷰·보안 판정 | `gpt-6.2-sol / medium` | `plan-adversary-xhigh`, `review-pr-*`, `security-audit` |
 
 `python3 <skill-dir>/scripts/configure_codex_plan.py --apply`는 요금제를 조회하지 않고 고정 전역 매핑을 적용한다. 변경 뒤 Codex를 재시작하고 `verify_global_install.py`를 실행한다.
 
@@ -353,29 +356,29 @@ state.json 선택 필드 `tree_claim`: `{"session_id": "<id>", "claimed_utc": "<
 - ① 계획: 생략
 - ② 검토: 셀프 재실행 확인(§3)
 - ③ 구현: 메인 세션 직접 또는 `coder-medium` (`gpt-6-luna / max`)
-- ④ 리뷰: `review-pr-high` (`gpt-6.2-sol / low`, 텍스트·스타일만 변경 시 생략)
+- ④ 리뷰: `review-pr-high` (`gpt-6.2-sol / medium`, 텍스트·스타일만 변경 시 생략)
 - 완료 기록: 메인이 최소 state.json 1회 기록(§5 'S티어 최소 기록')
 
 ### M
-- ① 계획: `plan-high` (`gpt-6.2-sol / high`)
-- ② 검토: `plan-adversary-xhigh` (`gpt-6.2-sol / high`)
+- ① 계획: `plan-high` (`gpt-6.2-sol / medium`)
+- ② 검토: `plan-adversary-xhigh` (`gpt-6.2-sol / medium`)
 - ③ 구현: `implement-med` (`gpt-6-luna / max`)
-- ④ 리뷰: `review-pr-high` (`gpt-6.2-sol / low`)
+- ④ 리뷰: `review-pr-high` (`gpt-6.2-sol / medium`)
 
 ### L
-- ① 계획: `plan-high` (`gpt-6.2-sol / high`, Phase 분해)
-- ② 검토: `plan-adversary-xhigh` (`gpt-6.2-sol / high`)
+- ① 계획: `plan-high` (`gpt-6.2-sol / medium`, Phase 분해)
+- ② 검토: `plan-adversary-xhigh` (`gpt-6.2-sol / medium`)
 - ③ 구현: `implement-med` (`gpt-6-luna / max`, Phase당 ≤5파일)
-- ④ 리뷰: `review-pr-xhigh` (`gpt-6.2-sol / high`)
+- ④ 리뷰: `review-pr-xhigh` (`gpt-6.2-sol / medium`)
 
 ### XL
-- ① 계획: `plan-xhigh` (`gpt-6.2-sol / high`)
-- ② 검토: `plan-adversary-xhigh` (`gpt-6.2-sol / high`)
+- ① 계획: `plan-xhigh` (`gpt-6.2-sol / medium`)
+- ② 검토: `plan-adversary-xhigh` (`gpt-6.2-sol / medium`)
 - ③ 구현: `implement-xhigh` 또는 `core-xhigh` (`gpt-6-luna / max`)
-- ④ 리뷰: `review-pr-xhigh` (`gpt-6.2-sol / high`)
+- ④ 리뷰: `review-pr-xhigh` (`gpt-6.2-sol / medium`)
 
 ### 보안감사
-- `security-audit` (`gpt-6.2-sol / high`)와 교차 검증 1건 이상을 적용한다. CRITICAL은 즉시 최상단에 보고한다.
+- `security-audit` (`gpt-6.2-sol / medium`)와 교차 검증 1건 이상을 적용한다. CRITICAL은 즉시 최상단에 보고한다.
 
 ## ●●● 팬아웃
 
@@ -424,7 +427,7 @@ Codex에서는 아래 팬아웃 절차를 그대로 쓰지 않고 다음으로 �
 
 ## 3. 실행 메커니즘 (제약)
 
-- **OpenAI model·effort는 Codex custom-agent TOML에 고정**한다. ChatGPT Work에서는 에이전트 스폰 전 모델 선택기에서 같은 조합을 선택한다.
+- **OpenAI model·effort는 Codex custom-agent TOML에 고정**한다. ChatGPT Work에서는 에이전트 스폰 전 모델 선택기에서 같은 조합을 선택한다. ChatGPT Work 호스팅 subagent를 요청할 때 그 모델 선택기는 `gpt-6-luna / max` 또는 `gpt-6.2-sol / medium`으로 둔다(선택기가 없으면 적용 미확인으로 기록).
 - **Codex 스폰 경로(r64)** — B는 TOML 역할 스폰이다(`spawn_agent(agent_type=<role>)`, 읽기 6역할, 부모 트리 대상만). C의 model·effort 인자는 `codex_role.py`가 TOML에서 생성하며 호출자가 넘기지 않는다(쓰기 4역할, 등록 워크트리 전용, 읽기 역할 폴백은 read-only). B의 model·effort 적용은 실측 전(TESTS.md r64 U1)이므로 B 산출을 해당 모델 산출이라고 주장하지 않는다.
 - **Claude Code effort는 에이전트 파일 frontmatter에 고정**되며 호출 시 변경할 수 없다. 프록시 환경에서는 조용히 강등될 수 있다.
 - **model override 금지** — 역할 파일의 모델과 다른 모델을 스폰 인자로 덮어쓰지 않는다. 매핑 변경은 역할 파일과 본 표를 함께 고친다.
@@ -440,7 +443,7 @@ Codex에서는 아래 팬아웃 절차를 그대로 쓰지 않고 다음으로 �
 - **상한 우회 금지** — 실행 상한(Output Contract 착수 선언)은 task-id가 아니라 작업 실체에 귀속한다 — 같은 작업의 task-id 재부여·신규 번들 발급으로 상한을 초기화하지 않는다. ①회귀·번들 갱신(경로 전환)은 우회가 아니다 — 재스폰·재작성 카운터는 갱신 후에도 이어진다.
 - **대기 시 행동**(M+·비긴급) — 머지·게이트·리뷰·스폰 완료 대기 중 멈춘 채 보고만 기다리지 않는다: 독립 과업(경량 작업 우선)으로 전환, 전환 불가 시 리컨·다음 과업 계획 수립으로 대기를 쓴다(①계획 스폰 대기는 리컨 병렬화). 전환은 대기 예상 시간이 전환 비용보다 길 때다(짧은 대기마다 컨텍스트 전환을 강제하지 않는다). 이미 통과한 게이트·검증의 재실행은 전환 행동에서 제외한다. 어느 대기종이든 한 스폰의 장기화가 독립 후속 스폰을 정지시키지 않는다(병렬 유지는 백엔드 동시성 상한이 우선). 근거: 대기 중 다음 과업 정지·게이트 3회 중복 실행 실측.
 - **계약은 인계·상태·증지만 규정** — 서브에이전트 내부 실행(도구 사용·구현 경로·디버깅 전략)은 규정하지 않는다.
-- **미해결 검토** — 동일 접근 2회 연속 실패, 재현 불안정, 또는 테스트가 반복 실패하면 실행을 중단하고 `gpt-6.2-sol / high`로 원인 분석과 해결안을 검토한다. 재계획과 고난도 판단은 `gpt-6.2-sol / high`, 확정된 일반 구현은 `gpt-6-luna / max`로 진행한다.
+- **미해결 검토** — 동일 접근 2회 연속 실패, 재현 불안정, 또는 테스트가 반복 실패하면 실행을 중단하고 `gpt-6.2-sol / high`로 원인 분석과 해결안을 검토한다. 재계획과 고난도 판단은 `gpt-6.2-sol / high`, 확정된 일반 구현은 `gpt-6-luna / max`로 진행한다. (메인 세션 수행 — 서브에이전트에 위임하면 해당 역할의 `gpt-6.2-sol / medium`)
 - **메인 세션 model·effort는 UI 또는 `/model`로만 변경**한다. 에이전트는 변경했다고 주장하지 않고 필요한 전환을 안내한다.
 - 스킬 갱신 시 원본과 설치본(`~/.codex/skills/effort-router/`, `~/.codex/agents/*.toml`)의 매핑을 비교하고 검증한다. Claude Code 배포 시에는 기존 사본 2곳도 별도로 동기화한다.
 
