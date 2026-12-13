@@ -61,6 +61,7 @@ _SCRIPT_MIRROR_FILES = (
     'test_usage_log.py', 'glm_slot_gate.py', 'test_glm_slot_gate.py',
     'cache_probe.py', 'test_cache_probe.py',  # r49: 프롬프트 캐시 프로브 +2
     'codex_role.py', 'test_codex_role.py',  # r64: Codex 역할 래퍼 +2
+    'parallel_gate.py', 'test_parallel_gate.py', 'parallel_spawn_hook.py', 'test_parallel_spawn_hook.py',  # r66: 병렬 요금제 게이트·스폰 훅 +4
 )
 MIRROR_MANIFEST = (
     _ROOT_MIRROR_FILES
