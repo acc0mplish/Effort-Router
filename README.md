@@ -53,8 +53,9 @@ python3 scripts/dashboard_autostart.py --workspace /mnt/d/DEV/acc0mplish   # 이
 
 ## 변경 이력
 
-최근 주요 변경 3건 — 전체 기록(r1~r60·jev)은 [CHANGELOG.md](CHANGELOG.md) 참조.
+최근 주요 변경 — 전체 기록(r1~r60·jev, r61~r66은 CHANGELOG 참조)은 [CHANGELOG.md](CHANGELOG.md) 참조.
 
+- **r66** (2026-12-13) — 병렬 요금제 게이트: `scripts/parallel_gate.py`(요금제 선언 `~/.effort-router/plans.json` ∧ 명시 병렬 지시 ∧ 허가 기록 → 병렬, 그 외 직렬) + Claude Code 스폰 훅 `parallel_spawn_hook.py`(PreToolUse `Agent|Task` — 허가 없는 동시 2번째 스폰 거부, fail-closed)
 - **r60** (2026-11-18) — 경로 claim: `tree_gate.py path-claim|path-release|path-check|path-status` — 병렬 워크트리의 같은 경로 동시 쓰기를 배정 단계(전역 lock·상하위 겹침 거부)와 커밋 단계(`--staged`·opt-in pre-commit)에서 차단, 공용 문서는 메인 단일 writer
 - **r59** (2026-11-18) — Codex · ChatGPT 계획·검토·간이리뷰 모델 `gpt-6.2-sol`(`GPT-6.2-Sol` / `Sol 6.2`) 업그레이드: `gpt-6.1-sol / high` → `gpt-6.2-sol / high`(`plan-*`·`review-pr-xhigh`·`security-audit`), `gpt-6.1-sol / low` → `gpt-6.2-sol / low`(`review-pr-high`) 일괄 전환
 - **r58** (2026-11-18) — Gemini / Antigravity 정식 어댑터·전역 검증 편입: 5케이스 13조합 확장(`gemini-4-argon-medium` [`inherit`] · `gemini-4-hydrogen-high` [`pro`] · `gemini-4-argon-high` [`pro`] · `gemini-4-carbon-high` [`pro`]) · 커스텀 서브에이전트 `platforms/gemini-agents/*.md` 11종(`inheritCustomizations: false`·읽기 전용 4종 쓰기 도구 제외) · 상시 규칙 `platforms/gemini-rules/effort-router.md`(`trigger: always_on`) · 어댑터 `platforms/gemini.md` · 전역 설치 검증 `scripts/verify_gemini_install.py`·`scripts/test_gemini_routing.py` · 배포 매니페스트 72→87(`mirror_synced` 174)
@@ -72,7 +73,7 @@ python3 scripts/dashboard_autostart.py --workspace /mnt/d/DEV/acc0mplish   # 이
 | `TESTS-ARCHIVE.md` | 과거 라운드(r4~r17) 기록 아카이브(r33 내용 불변 순수 이동) |
 | `TESTS-GATES.md` | 게이트 과업별 검증 원장(r22~r28·r29) — 원 요구·계약 요지·RED/GREEN·회귀 증거 표 |
 | `CHANGELOG.md` | 라운드별 변경 이력(r1~r58·jev) 전량 |
-| `GATES.md` | 게이트 7종·프로브 1종 CLI 전체 참조 — 플래그·종료코드·JSON 스키마·한계 |
+| `GATES.md` | 게이트 8종·프로브 1종 CLI 전체 참조 — 플래그·종료코드·JSON 스키마·한계 |
 
 ## 설치 (Codex + ChatGPT 데스크톱 앱)
 
@@ -120,7 +121,7 @@ enabled = true
 
 ```markdown
 코딩 작업 착수 전 설치된 `effort-router`를 사용한다. 일반 작업은 GPT-6-Luna max, 계획·고난도 추론은 GPT-6.2-Sol high를 사용한다. Terra는 사용하지 않는다. 읽기 역할은 `codex_role.py b-prep`·`b-check`를 거친 `spawn_agent(agent_type=<role>)`로만, 쓰기 역할은 등록된 워크트리의 `codex_role.py exec`로만 실행한다(B의 model·effort 적용은 실측 전 — TESTS.md r64 U1).
-`configure_codex_plan.py --apply`는 고정 전역 role 매핑만 적용하고, 변경 후 Codex를 재시작한다. 동일 접근 2회 실패 시 GPT-6.2-Sol high로 검토하고 확정된 구현은 GPT-6-Luna max로 진행한다.
+`configure_codex_plan.py --apply`는 고정 전역 role 매핑만 적용하고, 변경 후 Codex를 재시작한다. 동일 접근 2회 실패 시 GPT-6.2-Sol high로 검토하고 확정된 구현은 GPT-6-Luna max로 진행한다. 동시 서브에이전트·CLI 2개 이상은 `parallel_gate.py`가 `decision: parallel`(exit 0)을 낼 때만 띄우고, 아니면 하나씩 띄운다.
 
 ## 실패 기반 영구 예방 규칙
 
@@ -142,6 +143,31 @@ python3 ~/.codex/skills/effort-router/scripts/verify_global_install.py
 ```
 
 `PASS global effort-router installation`이 나와야 로컬 Skill, 전역 모델·effort, subagent 활성화, 전역 발동 규칙, 10개 custom agent가 모두 설치된 상태다. 상세 병합법은 `platforms/codex.md` 참조.
+
+### 5. 병렬 요금제 선언(plans.json)·Claude Code 스폰 훅 (r66)
+
+병렬 스폰은 두 조건이 모두 맞을 때만 허용된다: ① 요금제 선언이 허용 목록에 있음, ② 사용자 지시가 정형 지시(예: `병렬로 ㄱㄱ`)와 정확히 일치하거나, 그 밖의 병렬 발화에 대한 선택지 확인에서 '이 과업 병렬 허용'을 고른 것(부정·그 밖의 병렬 발화는 직렬). 미선언 플랫폼은 차단(직렬)된다. **plans.json은 사용자만 작성한다**(에이전트·메인 세션은 쓰지 않는다).
+
+- 경로: WSL `~/.effort-router/plans.json`, Windows `%USERPROFILE%\.effort-router\plans.json`(WSL에서는 `/mnt/c/Users/<사용자>/.effort-router/plans.json`). 인코딩 UTF-8(BOM 허용).
+- 예시:
+
+```json
+{ "schema": 1, "plans": { "claude": "max-20x", "openai": "pro-200", "gemini": "ultra-5x" } }
+```
+
+- 허용 목록(메인 기본값 — 외부 상품명의 실재 여부는 단정하지 않는다): claude `max`·`max-5x`·`max-20x`·`ultra` / openai `pro-200`·`pro-500`(`business`·`plus` 차단) / gemini `ultra-<N>x`(N≥5, 배수 없는 `ultra` 차단).
+- Claude Code 스폰 훅: `~/.claude/settings.json`의 `hooks.PreToolUse` 배열에 기존 항목을 보존하고 병합한다(병합 전 백업, JSON 검증, 세션 재시작).
+
+```json
+{"hooks":{"PreToolUse":[{"matcher":"Agent|Task","hooks":[{"type":"command",
+  "command":"python3 \"$HOME/.claude/skills/effort-router/scripts/parallel_spawn_hook.py\"","timeout":5,"onFailure":"block"}]}]}}
+```
+
+- `"onFailure":"block"`은 필수다(Claude Code v2.1.295+). 없으면 훅의 타임아웃·비정상 종료가 허용으로 빠진다(fail-open). `onFailure`를 지원하지 않는 버전(<2.1.295)에서는 fail-open이 남는 한계가 있다. `timeout` 5초는 원장·transcript 1회 스캔(156MB 실측 약 0.7초)과 잠금 대기 3초 상한을 합친 여유다.
+- 오프 스위치: Claude Code 프로세스 env에 `EFFORT_ROUTER_PARALLEL_HOOK=0`을 설정하고 재시작한다(에이전트의 Bash로는 바꿀 수 없다).
+- 허가 철회: 사용자가 병렬 해제·중지를 말하면 메인이 즉시 `python3 <skill-dir>/scripts/parallel_gate.py --revoke --save docs/task-id/<task-id>/`를 실행한다. 허가는 발급 후 6시간이 지나면 훅이 무효로 본다.
+- Codex·Gemini·ChatGPT는 훅이 없으므로 게이트(`parallel_gate.py`)의 exit 0 판정과 문서 규칙으로만 강제된다.
+- Z.ai GLM 백엔드(호스트가 z.ai 또는 *.z.ai)는 훅을 무작동 허용하고 게이트는 exit 2 `bypass_glm`으로 빠진다(우회가 아니라 GLM 심층 상한 규칙 적용).
 
 ## 설치 (Gemini / Google Antigravity)
 
@@ -217,7 +243,7 @@ export TYPESAFE_API_KEY='<본인 키>'
 
 설계 원칙: 질문 쪼개기 · 판별 소재 질문 내장 · 사실 필드(이력·신호)로 주기 · 예외 조건 미리 적기. 상세 원리·한계 표는 SKILL.md '판단 계층(jev)' 절 참조.
 
-### 게이트 7종 (선택 계층 + 인테이크)
+### 게이트 8종 (선택 계층 + 인테이크)
 
 반복 실패를 막는 결정론 스크립트들. 아래 5종은 전부 선택 계층 — 안 쓰면 기존 프로세스 그대로 동작한다. 유일 예외는 **인테이크(r42)** — 모든 코딩 착수 전 항상 발동하는 필수 계층이다(SKILL.md §0).
 
@@ -230,8 +256,9 @@ export TYPESAFE_API_KEY='<본인 키>'
 | 트리 소유 (r27+r28+r60) | 여러 세션이 같은 저장소에서 작업 중임을 서로 탐지 — 상대 claim 있으면 경고 + `git add -A`류 전체 스테이징 차단. r60: 병렬 워크트리 쓰기 경로 배정·커밋 범위 대조 | `scripts/tree_gate.py claim\|release\|check --session <id>` · `path-claim\|path-check --owner <task-id>` |
 | 루프 탈출 (r29) | 같은 수정 3회 실패 → 증상 패치 금지·원인 진단 강제(neverstuck) | `scripts/neverstuck_gate.py --history <이력.json>` |
 | 스폰 워치독 (r44) | 장기 스폰 무진행 감시 — 10분 무변화 → 1분 간격 3회 버스트 → 무활동 확정 보고(자동 정지 없음 — 판정·재스폰은 메인) | `scripts/spawn_watchdog.py --watch-file <경로> --repo .` |
+| 병렬 요금제 게이트·스폰 훅 (r66) | 동시 서브에이전트 2개 이상은 요금제 선언(plans.json) ∧ 명시 병렬 지시 ∧ 허가 기록일 때만 — Claude Code는 PreToolUse 훅이 허가 없는 2번째 스폰을 거부 | `scripts/parallel_gate.py --platform <하니스> --count N --save docs/task-id/<task-id>/ --directive=- <<'EOF'`(다음 줄 발화 원문 + `EOF`) |
 
-- 종료코드 공통: **0 통과 · 1 확인 의무(무시 금지) · 2 오류**
+- 종료코드 공통: **0 통과 · 1 확인 의무(무시 금지) · 2 오류**. 예외: `parallel_gate`는 exit 2를 JSON `decision=bypass_glm`일 때만 쓰고, 그 밖의 오류는 전부 exit 1(serial)이다.
 - CLI 플래그·JSON 스키마·한계 전문: [GATES.md](GATES.md) · 계약(사용 시점·권한·폴백): SKILL.md 각 게이트 절
 
 ### HTML 대시보드 (r37)

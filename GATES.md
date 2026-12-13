@@ -1,6 +1,6 @@
 # 게이트 CLI 참조
 
-README '게이트 7종' 요약의 전체 참조 — 플래그·종료코드·JSON 스키마·명명 규칙·한계 전문.
+README '게이트 8종' 요약의 전체 참조 — 플래그·종료코드·JSON 스키마·명명 규칙·한계 전문.
 계약(사용 시점·권한·폴백·감사)은 SKILL.md 각 게이트 절을 따른다.
 
 ### Stagehand 게이트 (r21)
@@ -541,3 +541,53 @@ python3 scripts/cache_probe.py --jsonl ~/.claude/projects/<slug>/<세션>.jsonl 
 | 2 | bypass — 원천 부재·usage 0건·전량 파손(읽기 실패 포함). stderr `FAIL cache probe: <사유>`, stdout 없음 |
 
 한계: usage 스키마 하니스 버전 의존(필드 부재는 0 채움, usage 레코드 전량 0건은 exit 2)·TTL 실측 불가(Claude Code 구독 1h·API키 5m은 **원천 관측치 — 본 환경 미실측**, ephemeral 필드 관측이 실측 재료)·hit_ratio 기준선 미관측(GLM 정상 범위 미확정 — 누적 관측 후 판정)·관측 원천 Claude Code 한정(Codex는 usage_log). 테스트: `python3 scripts/test_cache_probe.py`(T1~T9·C1).
+
+### 병렬 요금제 게이트·스폰 훅 (r66)
+
+**CLI** — 절대 경로로 호출한다(Windows `python <skill-dir>\scripts\parallel_gate.py`).
+
+```
+python3 <skill-dir>/scripts/parallel_gate.py --platform {claude-code|codex|chatgpt-work|antigravity} \
+  [--include {codex|claude-code|antigravity}]... --count N --save docs/task-id/<task-id>/ \
+  [--directive=-]   # 발화는 `<<'EOF'` heredoc으로 stdin에 넣는다(아래 참조)
+```
+
+- `--save`는 필수다. `docs/task-id/<task-id>/` 형태의 기존 디렉터리이고 `state.json`이 있어야 한다. 아니면 `task_dir_invalid`.
+- `--directive=-`는 stdin을 UTF-8로 읽는다. 발화를 셸 인자로 넘기면 `$()`·백틱이 치환될 위험이 있으므로 문서는 따옴표 친 heredoc만 쓴다: `python3 … --directive=- <<'EOF'` 다음 줄에 발화 원문, 그다음 `EOF`.
+- `-h`·`--help`·인자 오류는 stderr에 사용법, stdout에 exit 1 JSON(`invalid_args`)을 낸다.
+
+**exit·decision** (판정 권위는 stdout JSON의 `decision`이다)
+
+| exit | decision | 의미 |
+|---|---|---|
+| 0 | `parallel` | 허용. 동시 수는 `--count` 이하. claude-code면 허가 기록을 쓴다 |
+| 1 | `serial` | 직렬. 게이트 오류(`invalid_args`·`internal_error`)도 전부 exit 1이다 |
+| 2 | `bypass_glm` | Z.ai 호스트 GLM 세션. exit 2 ∧ `decision=="bypass_glm"`일 때만 유효하다 |
+
+**stdout JSON**(1줄, ASCII): `gate`·`schema`(1)·`decision`·`exit`·`reasons[]`·`platform`·`include[]`·`task_id`·`plans{키:{value,allowed}}`·`requested`·`directive{present,hit,negated,excerpt,sha256}`·`env{claudecode,glm_session,glm_host}`·`config_path`(`~` 표기)·`permit`(null 또는 `{task_id,count,platforms,path}`)·`next`·`checked_utc`·`saved_to`(감사 파일 경로 또는 null).
+- 데이터 최소화: 발화 전문은 남기지 않는다. 발췌(±40자)와 sha256만 둔다.
+- 감사 파일 `parallel-gate-<UTC>.json`은 `--save` 디렉터리에 쓴다. 저장 실패는 판정을 바꾸지 않고 `saved_to: null`과 stderr 경고만 낸다.
+
+**reasons 어휘**: `config_missing` · `config_invalid` · `config_schema_invalid` · `plan_undeclared` · `plan_not_allowed` · `plan_unknown` · `directive_missing` · `directive_confirm_required` · `directive_unrecognized` · `platform_mismatch` · `task_dir_invalid` · `permit_write_failed` · `invalid_args` · `internal_error` · `no_permit_to_revoke` · `task_dir_missing`(`--revoke` 전용, exit 1).
+
+**설정** `~/.effort-router/plans.json` — 사용자만 작성한다. `{"schema":1,"plans":{"claude":"max-20x","openai":"pro-200","gemini":"ultra-5x"}}`. 64 KiB 이하, `schema`는 정수 1, 중복 키는 거부한다. 값은 NFC → strip → casefold → `[\s_-]+`를 `-`로 축약한 뒤 판정한다(`Pro - 200` → `pro-200`). 허용·차단 목록은 `parallel_gate.py`의 `USER_PLAN_POLICY` 1곳에 있다(메인 기본값).
+
+**지시 판정(fix2, 사용자 결정 3차)**: 긍정은 정규화 발화 전체가 허용 목록과 정확히 일치할 때만이다(NFKC → 비가시 문자 제거 → casefold → 따옴표 통일 → 공백 축약 → 끝 문장부호 제외, 길이 상한 24자). 허용 목록 예: `병렬로 돌려`·`병렬로 해`·`동시에 돌려`·`병렬로 ㄱㄱ`·`병렬 ㄱ`·`병렬로 고고`·`ㅇㅋ 병렬로 ㄱㄱ`·`run these in parallel`·`이 과업 병렬 허용`. 그 밖에 병렬 어휘(병렬·동시·한꺼번·parallel·concurren·simultaneous)가 있으면 `directive_confirm_required`로 직렬이며, 메인이 선택지 1회 확인 후 고른 라벨로 재호출한다. 병렬 어휘가 없으면 `directive_unrecognized`다. 부정 어휘 블랙리스트는 판정 경로에서 제거했다(2회 연속 우회 실패). 지시 유효 범위는 그 과업(task-id)이다.
+
+**허가 기록** `~/.effort-router/permits/<session_id>.json` — claude-code 판정에서만 쓴다. 같은 task_id는 갱신하며 잠금 + 원자적 교체로 쓴다. 유효 조건은 같은 session_id ∧ 과업 `state.json`의 `phase`가 plan·adversary·implement·review·verify 중 하나다(done·cancelled·blocked·부재는 무효).
+
+**스폰 훅** `parallel_spawn_hook.py` — Claude Code `PreToolUse`(`Agent|Task`). stdin: `session_id`·`transcript_path`·`tool_use_id`(없으면 생성)·`tool_name`.
+- 실행 중 수 k = 원장 `~/.effort-router/runtime/<session_id>/spawns.jsonl`의 미종료 항목 ∪ `<transcript 확장자 제거>/subagents/agent-*.meta.json`의 `finished`≠true 항목(현재 호출 제외). meta가 없는 원장 항목은 실행 중으로 센다. transcript에 해당 id의 error tool_result(is_error)가 있으면 기록 시점과 무관하게 즉시 종료로 본다(대기 없음). 종료된 원장 항목은 매 호출 정리한다.
+- 처리 순서(fix2): ① 잠금 안에서 원장 읽기 → ② 잠금 밖에서 meta·transcript 스캔(호출당 1회, 정규 파일만·O_NONBLOCK, FIFO·심볼릭 링크는 판별 불가로 실행 중 처리) → ③ 잠금 안에서 재읽기·판정·기록. 잠금 대기 상한 3초는 ①③에만 걸린다.
+- 허가 만료: `expires_epoch`가 지났거나 now + 6시간(PERMIT_TTL_S)을 넘으면 무효다.
+- 허용: k=0이면 허용·원장 기록. k≥1이면 유효 허가의 count ≥ k+1일 때만 허용·기록.
+- 출력: 허용은 무출력, 거부는 `hookSpecificOutput.permissionDecision=deny` JSON 1줄. exit는 항상 0이다.
+- fail-closed 거부: stdin 파싱 실패·session_id 형식 오류·잠금 대기 3초 초과·예외. 사유에 오프 스위치 안내를 넣는다.
+- 무작동: env `EFFORT_ROUTER_PARALLEL_HOOK=0`(Claude Code 프로세스 env), Z.ai 호스트 GLM 세션.
+- 설정: `"onFailure":"block"`(Claude Code v2.1.295+)이 필수다. 미지원 버전(<2.1.295)은 타임아웃·비정상 종료가 허용으로 빠지는 fail-open이 남는다.
+
+**한계**
+- SendMessage로 끝난 에이전트를 재개하는 경우와 셸로 띄운 에이전트 CLI는 훅이 보지 못한다(문서 규칙으로 다룬다).
+- 같은 세션에 활성 과업이 둘이면 한 과업의 허가가 다른 과업의 스폰도 덮는다.
+- 허가 파일과 원장은 에이전트가 쓸 수 있다(위조 방지가 아니라 감사 흔적이다). 자기 증명 한계는 SKILL.md 병렬 게이트 절을 따른다.
+- 훅이 읽는 내부 포맷(meta.json `finished`, transcript 경로 규칙)이 바뀌면 fail-closed로 과차단된다(가정 A11).

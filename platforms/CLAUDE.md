@@ -1,6 +1,6 @@
 # effort-router — Claude Code 10세션 토폴로지 어댑터
 
-대상: Claude Code 하니스(GLM Coding Plan 백엔드 포함). 세션 10개가 역할을 나눠 자율 병렬 작업하는 운용 형태다.
+대상: Claude Code 하니스(GLM Coding Plan 백엔드 포함). 세션 10개가 역할을 나눠 자율 병렬 작업하는 운용 형태다(Anthropic 백엔드의 동시 스폰은 병렬 게이트 exit 0 + 전역 스폰 훅 허용일 때만 — SKILL.md 병렬 스폰 게이트 절).
 
 > 본 문서는 effort-router SKILL.md(§1 티어·§2 화이트리스트·§3 제약·§5 state.json 계약)의 파생 축약 이식본이다 — 규칙 충돌 시 본문이 우선한다. 본문 갱신 시 본 파일도 파생 갱신한다.
 
@@ -9,9 +9,9 @@
 | 세션 | 역할 | 구현 | 계약 |
 |---|---|---|---|
 | 1 | 두뇌(메인) | 메인 세션 직접 | 라우터 전용(§3 — 구현·리뷰 서브에이전트는 effort-router 재호출 금지)·state.json 단일 writer(§5)·merge 최종 판정 권위(§4) |
-| 2 | 감시·Ops | `ops-supervisor` 온디맨드 스폰(워치독 대상 스폰 존재 시) 또는 별도 claude 세션 | §3 워치독(10분 간격)·두뇌 보고·GitHub issue/커밋/푸시(두뇌 명시 지시 시만)·④리뷰 후 `git status` 무결성 보고 |
+| 2 | 감시·Ops | `ops-supervisor` 온디맨드 스폰(워치독 대상 스폰 존재 시) 또는 별도 claude 세션 | §3 워치독(10분 간격)·두뇌 보고·GitHub issue/커밋/푸시(두뇌 명시 지시 시만)·④리뷰 후 `git status` 무결성 보고 — 작업 스폰과 동시 운용은 병렬 계수 대상, 비허용이면 `spawn_watchdog.py`로 대체 |
 | 3 | 심층 작업 슬롯 | high급(오푸스 5.5) 역할 계약 스폰 1개 | GLM 동시성 상한 — 심층 동시 1(직렬 기본 — 사용자 발화로 병렬 모드 진입, 해제 발화 또는 대화 세션 종료까지 지속) |
-| 4–10 | 경량 작업 슬롯 ×7 | 소넷 슬롯(high)·경량 역할 계약 스폰(haiku·high 허용) | 병렬 허용(합계 동시 8) |
+| 4–10 | 경량 작업 슬롯 ×7 | 소넷 슬롯(high)·경량 역할 계약 스폰(haiku·high 허용) | 병렬 허용(합계 동시 8) — Anthropic 백엔드는 parallel_gate exit 0일 때만, 아니면 1개씩 |
 
 - 세션 3–10의 "세션" = 두뇌의 Agent 스폰(무상태 서브에이전트)이다. 슬롯 번호는 고정 역할이 아니라 **동시성 예산**이다 — 각 스폰의 역할 계약은 §2 테이블에서 티어·단계(①계획 plan-\*·②검토 plan-adversary-xhigh·③구현 implement-\*/coder-medium/core-xhigh·④리뷰 review-pr-\*)로 선택한다.
 - 세션 2는 워치독 대상 스폰이 존재할 때 두뇌의 백그라운드 스폰으로 운용한다(온디맨드 — 감시 대상이 없으면 스폰하지 않는다. 보고 = 메인 세션 SendMessage). 별도 터미널 claude 세션으로 띄울 때도 동일 계약을 적용하고 세션 간 통신으로 보고한다 — 이때도 state.json writer·merge 판정은 두뇌 단일이다.
@@ -26,9 +26,9 @@
 ## 두뇌 프로토콜
 
 1. 작업 착수 전 Output Contract를 출력한다(본문).
-2. 티어 판정(§1) → 세션 슬롯 배정 — 심층 필요 스폰은 세션 3(1개 — 직렬 기본, 사용자 발화로 심층 병렬 모드 전환·세션 한정 지속), 잔여 병렬은 세션 4–10.
+2. 티어 판정(§1) → 세션 슬롯 배정 — 심층 필요 스폰은 세션 3(1개 — 직렬 기본, 사용자 발화로 심층 병렬 모드 전환·세션 한정 지속), 잔여 병렬은 세션 4–10. Anthropic 백엔드에서 동시 2개 이상이면 스폰 직전 `python3 ~/.claude/skills/effort-router/scripts/parallel_gate.py --platform claude-code --count N --save docs/task-id/<task-id>/ --directive=- <<'EOF'`(다음 줄에 발화 원문, 그다음 `EOF` 줄)를 실행하고 로그를 인용한다.
 3. ①계획 스폰 직후 리컨 병렬화(§3) — 계획 도착을 기다리지 않고 메인이 read-only 리컨(백업 스냅샷·grep 확정·파일 지도·테스트 목록)을 수행한다. 스폰 없음.
-4. 스폰 즉시 `ops-supervisor`에게 스폰 목록을 등록해 감시를 지시한다 — 워치독 보고를 10분 간격으로 수령하고, 무진행 2회 보고 시 정지·재스폰을 판정한다(동일 역할 재스폰 2회까지).
+4. 스폰 즉시 `ops-supervisor`에게 스폰 목록을 등록해 감시를 지시한다 — 워치독 보고를 10분 간격으로 수령하고, 무진행 2회 보고 시 정지·재스폰을 판정한다(동일 역할 재스폰 2회까지). (ops-supervisor 동시 운용은 병렬 게이트 대상)
 5. 산출물 수령 → state.json 1회 패치(§5 — merge, not replace) → ④리뷰 → `git status` 확인(ops-supervisor 위임 가능).
 6. GitHub issue 생성·커밋·푸시는 `ops-supervisor`에게 **명시 지시**로 실행한다 — 지시 없이는 운영 에이전트도 실행하지 않는다.
 7. 원 요구·계약 변경·외부 수정의 상태 패치 반영, 번들 갱신, 재개 규칙 가동 시점에 무효화 전파를 1회 적용한다(§5 — 트리거별 전파: 재전환 또는 claims 갱신, evidence 유지).
@@ -39,6 +39,7 @@
 - 에이전트: `~/.claude/agents/*.md` — 역할 10개 + `ops-supervisor`
 - 전역 발동 규칙: `~/.claude/CLAUDE.md` 병합(기존 내용 보존)
 - 새 에이전트 파일은 세션 시작 시 로드된다 — 설치·변경 후에는 세션 재시작 뒤 스폰한다.
+- 스폰 훅: `~/.claude/settings.json` PreToolUse `Agent|Task` → `parallel_spawn_hook.py`(README 스니펫, 병합·재시작)
 
 ## 설치 검증
 

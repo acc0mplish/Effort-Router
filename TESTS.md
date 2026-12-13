@@ -357,3 +357,31 @@ Phase 5 설치(사용자 승인 후, 메인): 백업 `~/.effort-router-backups/2
 - 품질 고지: Sol 계획·적대검토·보안감사의 추론 깊이가 high에서 medium으로 낮아진다. 깊이가 필요하면 메인 세션 `gpt-6.2-sol / high`에서 직접 수행한다(SKILL·codex.md에 고지).
 - 설치 결과: `docs/task-id/r65-codex-sol-medium/install/`(pre-verify.out·dry-run.json·approval.md·deploy.json·post-verify.out·smoke.out·idempotent.json)
 - 검증 증거: `docs/task-id/r65-codex-sol-medium/impl/p1.txt`~`p4.txt`(명령 원문·exit code).
+
+## r66 병렬 요금제 게이트·Claude Code 스폰 훅 (2026-12-13, P0–P5 · P6 미실행)
+
+- 요구: 병렬(동시 서브에이전트 2개 이상)은 요금제 선언(사용자 `~/.effort-router/plans.json`) ∧ 명시 병렬 지시 ∧ 허가 기록일 때만 허용한다. Claude Code는 PreToolUse 훅이 허가 없는 동시 2번째 스폰을 거부한다. 그 밖은 직렬이다. GLM(Z.ai)은 기존 규칙을 유지한다.
+- 변경: `scripts/parallel_gate.py`(게이트, 판정은 stdout JSON `decision`) · `scripts/parallel_spawn_hook.py`(훅) · 각 테스트 3파일(`test_parallel_gate.py` 41 · `test_parallel_spawn_hook.py` 35 · `test_parallel_contract_docs.py` 9 (fix2 기준)) · `deploy_global.py` `_SCRIPT_MIRROR_FILES` +4(MIRROR_MANIFEST 89→93, mirror_synced 178→186) · SKILL·AGENTS·어댑터 6종·README·GATES·CHANGELOG 계약 편입.
+- 기준선: P0 `Ran 549 … FAILED (failures=1, skipped=1)`, 실패 `test_c6_not_low_create_no_artifacts_sweep`(/tmp 9.7G).
+- C1 (최종 P5, `TMPDIR` 미지정 = /tmp): `Ran 608 tests … FAILED (failures=1, skipped=1)`. 실패 = test_c6 1건 ⊆ pre/failures.txt(신규 실패 0). Ran 608 = 549 + 31 + 24 + 4. 기준선 환경에서 test_c6을 피할 방법은 10G 이상 TMPDIR뿐이다. 그 환경(`/mnt/d`)에서는 chmod 권한 테스트 3건이 실패하지만 HEAD export에서도 동일하게 실패한다(DrvFs 권한 의미). 따라서 r66 무관 환경 실패다(`impl/p2.txt` 3절).
+- C2 판정 매트릭스 (격리 HOME, env -i): (a) config_missing 1 · (b) plus 1 `plan_not_allowed` · (c) business 1 `plan_not_allowed` · (d) pro-200 codex 0 · (e) claude max-20x 0 + 허가 기록 생성 · (f) 지시 제거 1 `directive_missing` · (g) gemini ultra-5x 0 · (h) gemini ultra 1 `plan_unknown` · (i) Z.ai 2 `bypass_glm` · (j) 비Z.ai 프록시 bypass 아님 0 · (k) "병렬로 돌리지 마" 1 `directive_negated` · (l) 원 요구 원문 1 `directive_unrecognized` · (m) 스크립트 부재 exit 2·stdout 0바이트 · (n) `-h` exit 1 JSON `invalid_args`.
+- C3 diff 범위: 작업 트리 변경 19경로(§3 목록과 일치, TESTS.md 포함). `impl/` 로그는 `.gitignore`의 `docs/task-id/` 규칙에 걸려 커밋에 `-f`가 필요하다.
+- C4 dry-run (`deploy_global.py --dry-run --codex-home /mnt/c/Users/lemon/.codex`, 배포 아님): 기준선 changes_total 0 / mirror_drift 0 → r66 후 changes_total 30. mirror_drift 22건은 기존 파일 11개 × 미러 2곳이다. 신규 4파일 × 미러 2곳 = 8건은 mirror_drift가 아니라 changes_total에만 잡힌다(계획 §6 C4 문구 그대로 두고 여기서 정정).
+- C5 (표면 배포·verify·훅 라이브 스모크): **P6 미실행**. 설치본·`~/.claude/settings.json`·`~/.effort-router/` 무변경. 완료 조건은 충족되지 않았다.
+- 알려진 한계(계획 §5-H·§8): SendMessage 재개·셸로 띄운 CLI는 훅이 보지 못한다. 허가·원장은 에이전트가 쓸 수 있다(감사 흔적, 위조 방지 아님). 내부 포맷(meta.json `finished`·transcript 규칙, 가정 A11)이 바뀌면 fail-closed로 과차단된다.
+- 계획과 다른 부분: (1) chat-app.md 문장에 `parallel_gate.py` 이름을 추가(§9-C 계약 테스트가 문서마다 스크립트 이름을 요구) (2) README 변경 이력: r58–r60 항목은 무변경(brief 제약)이라 r66 항목만 추가, r64·r65 항목은 미추가 (3) 단계별 full suite(P2·P3·P4·P5) 각각 실행 — 계획 §11의 C1 요구와 일치. 명령 원문과 exit code는 `impl/p1.txt`~`p5.txt`.
+- P6 라이브 스모크 항목(LOW-3, 문서만): `/clear`·resume 뒤 `session_id`가 바뀌면 원장·허가 키가 달라져 과차단·우회 여부를 실측한다. P6에서 확인 전까지 이 한계는 미검증이다.
+
+### r66 수정 회차 (④ 리뷰 1·2회차 FAIL → fix1·fix2, 롤백 없음)
+
+- **fix1** (리뷰 1회차): 지시 부정을 발화 전체 기준으로 바꿨다 · 훅 `onFailure:"block"`·transcript 호출당 1회 스캔·원장 종료 항목 정리 · 오류 결과 즉시 종료 · `--revoke`·허가 6시간 만료 · 역할 문장 2개(AGENTS·codex·gemini·gemini-rules) · LOW 묶음. 측정: 156MB transcript + 원장 6건 훅 1회 5.7s → 0.76s(impl/fix1.txt). 실행 결과: `impl/fix1.txt`.
+- **fix2** (리뷰 2회차 FAIL, HIGH-1 미해소 → 사용자 결정 3차): 부정 어휘 블랙리스트(NEGATIVE_TOKEN_RE·GLOBAL_NEGATIVE_PATTERNS)를 판정 경로에서 제거했다. 긍정은 정규화 발화(끝 문장부호 제외)가 허용 목록과 **정확히 일치**할 때만이다(`DIRECTIVE_ALLOWLIST`, 길이 상한 24자 — 최장 허용 문구 "run these in parallel" 21자 + 여유 3자). 병렬 어휘가 있는데 불일치하면 `directive_confirm_required`(exit 1 직렬, 메인이 선택지 1회 확인 후 재호출). 병렬 어휘가 없으면 `directive_unrecognized`. 허용 목록 문자열은 같은 정규화 함수로 만든다(NFKC의 ㄱ→ᄀ 함정 회피).
+  - 변경 판정: `병렬 모드로`는 허용 목록 밖이라 확인 경로가 된다(fix1까지 긍정이었음). `병렬 처리 코드 리뷰해줘`·긴 T11 문장은 확인 경로(이전 미인식).
+  - 훅(LOW): transcript·meta 스캔을 잠금 밖으로 뺐다(잠금은 원장 읽기·재읽기·기록에만). 8 동시 호출 실측: fix1 스냅샷 3건 `lock_timeout` → fix2 0건(1.01s, `impl/scratch/perf/conc8.py`). transcript는 정규 파일만·O_NONBLOCK, FIFO는 판별 불가로 실행 중 처리. `expires_epoch`가 now+TTL을 넘으면 무효.
+  - `--revoke`: 과업 디렉터리 부재 → exit 1 `task_dir_missing`, 허가 0건 → exit 1 `no_permit_to_revoke`.
+  - 문서: 명령 예시는 `--directive=-` + 따옴표 친 heredoc(셸 치환 방지). 계약 테스트가 `--directive="` 부재·`directive_negated` 부재·확인 경로 문구를 단언한다.
+  - 코퍼스(`Fix2CorpusTests`): positive 14건(허용 목록·제로폭·전각·끝 문장부호), 비positive 42건(r66 원문 + 1회차 변형 20종 계열 + 2회차 16종 + fix2 추가 2) — 비positive 42건 전부 `confirm_required` 41 · `none` 1, positive 0건. E2E: "병렬로 돌리지 마세요" → 게이트 exit 1 → 훅 2번째 스폰 거부 / "병렬로 ㄱㄱ" + claude max → exit 0 → 훅 허용(test_parallel_spawn_hook.E2EDirectiveTests).
+- 계획과 다른 부분(fix2): plan.md 본문은 무변경(메인 소유). 허가·확인 라벨은 사용자 결정 3차 문구를 그대로 따랐다. 허용 목록의 구체 형태(`ㅇㅋ`·`네` 등 앞머리 동의어, `go` 등)는 사용자 예시에서 확장한 것이며 메인 검토 대상이다.
+- fix2 전체 suite(TMPDIR 기본 /tmp): `Ran 634 tests in 253.020s`, `FAILED (failures=1, skipped=1)`, exit 1. 실패 = test_c6 1건 ⊆ pre/failures.txt, 신규 실패 0. Ran 634 = 624 + 4 + 4 + 2. 로그 `impl/fix2.txt`·`impl/scratch/suite-fix2.txt`.
+- **fix3** (리뷰 3회차 CONDITIONAL PASS — 조건 N1, 메인 직접 수정): N1 확인 질문 next는 reasons가 `directive_confirm_required` 하나일 때만(요금제 등 다른 차단 사유가 있으면 serial 문구에 사유 병기) · N2 원문에 결합 문자(Mn, 변형 선택자 제외)가 있으면 positive 불가(결합 취소선 U+0336·U+0338) · N3 과업 디렉터리 삭제 후 revoke가 허가를 지웠으면 `revoked` 보고 · N4 문서 5곳+README의 `--directive=- (heredoc)` 자리표시를 실행 가능한 `--directive=- <<'EOF'` 형태로 · N5 모듈 docstring 갱신. 회귀 테스트 +3(`test_parallel_gate.py` 44).
+- fix3 전체 suite(TMPDIR 기본 /tmp): `Ran 637 tests`, `FAILED (failures=1, skipped=1)`, exit 1. 실패 = test_c6 1건 ⊆ pre/failures.txt, 신규 실패 0. Ran 637 = 634 + 3. dry-run(--codex-home /mnt/c/Users/lemon/.codex) changes_total 30. 로그 `impl/fix3-suite.txt`.

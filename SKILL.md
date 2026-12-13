@@ -213,7 +213,7 @@ Stagehand 게이트는 브라우저 실행 계층(Stagehand)과 판단 계층(�
 
 **핵심 원칙 — 강제 제거가 기본, 단 데이터 파기가 아니다.** git worktree의 커밋은 본체 오브젝트 저장소에 공유되므로 디렉터리 제거 자체는 커밋 분실이 아니다. 실손 위험은 미커밋 변경분(tracked 수정·staged·untracked 비ignored)뿐이다 — done은 이들을 자동 salvage 커밋한 뒤 제거·prune한다. **salvage는 커밋 추가이지 리셋이 아니다**(§5 롤백 수단 제한 — `reset --hard`·강제 체크아웃 금지 — 과 정합). ignored 파일(node_modules·빌드 산출)은 폐기 대상이며 salvage하지 않는다. 동시 작성(활성 프로세스)이 감지되면 제거를 중단한다(exit 2 — 디렉터리·salvage 커밋 보존) — '0손실'은 작성 정지 상태 전제며 감지~제거 사이 극소 경합 창이 남는다(r25).
 
-**사용 시점** — L/XL 과업에서 ③구현 격리·팬아웃 병렬 실행에 worktree 격리를 채택할 때. 선택 계층이다 — 격리 미채택 과업은 이 게이트와 무관하다.
+**사용 시점** — L/XL 과업에서 ③구현 격리·팬아웃 병렬 실행(병렬 게이트 exit 0)에 worktree 격리를 채택할 때. 선택 계층이다 — 격리 미채택 과업은 이 게이트와 무관하다.
 - `create --task <task-id> [--base REF]` — 저장소 외부 `<repo>-worktrees/<task-id>`에 worktree·브랜치 `wt/<task-id>`를 생성하고 레지스트리(docs/task-id/<task-id>/worktree.json)를 기록한다.
 - `done --task <task-id> [--drop-branch] [--no-salvage]` — salvage 커밋(필요 시) → `worktree remove --force` → prune → 레지스트리 갱신. 브랜치는 기본 보존(제거 후에도 커밋 도달 가능 — 실측)이며 `--drop-branch`는 tip SHA 기록 후 삭제하는 명시 옵션이고 `--no-salvage`는 미커밋분 폐기를 각오한 명시 옵션이다(폐기 파일 수는 기록). done은 salvage 후 재판정 루프로 동시 작성을 감지한다(지속 시 exit 2 보존 — 작성 프로세스 정지가 유일한 정상 탈출이며 `--no-salvage`는 활성 작성분 폐기를 각오한 비상구다, r25).
 - `list [--du]` — git worktree 목록·레지스트리·state.json phase 대조. 제거 대상(done·고아) 존재 시 exit 1(attention — 디스크 적체 신호).
@@ -221,7 +221,7 @@ Stagehand 게이트는 브라우저 실행 계층(Stagehand)과 판단 계층(�
 - (r43) `create`·`list`·`sweep` 응답에는 `disk: {free_gb, total_gb, low}`가 최상위 첨부된다 — 저장소 볼륨 여유 보고이며 임계 기본 10GB, env `WORKTREE_MIN_FREE_GB`로 조정한다(0=비활성화 — low 항상 false·보고 유지. 무효값은 exit 2). **`low:true`는 경고 필드일 뿐 flags를 발행하지 않으며**, 관측 시 메인 세션은 사용자에게 통보한다.
 - (r43) `create`는 `disk.low ∧ eligible 잔존 부산물 > 0`일 때 부산물 회수를 자동 실행한다 — 대상은 **eligible(phase=done ∨ 고아) 한정**(active worktree는 무인 미접촉)이며 결과를 응답 `artifacts_sweep`에 첨부하고 컨테이너 `artifacts-sweep.log`에 1줄 영수증을 남긴다(예산 상한: 후보 50·measure 파일 200,000 — 초과분은 `budget_exceeded` 표기).
 
-**호출 주체·시점**: create·done의 호출 주체는 **메인 세션 단일**이다(§5 state writer 원칙 준용) — 서브에이전트는 게이트를 호출하지 않으며, 메인이 create 후 worktree 경로를 ③구현 스폰 프롬프트에 인계한다. 팬아웃 병렬 실행은 렌즈별 하위 task-id(`<task-id>-l<n>`)로 개별 create한다(§2 팬아웃·§5 경로 고정과 연결). **sweep은 done 누락의 안전망**이다 — 메인이 새 task-id를 부여할 때(과업 개시) `sweep --dry-run`을 1회, `disk.low:true`가 관측되면 `--artifacts-only`로 부산물을 먼저 회수해 디스크를 확보한 뒤 create한다. 실제 sweep은 사용자 명시 시에만 실행한다(무인 salvage 금지 — dry-run은 무변경이라 예외). 유일한 예외가 r43 부산물 회수다: `sweep --artifacts-only`·create 자동 트리거는 salvage(소스 보존)가 아니라 무손실 ignored 부산물 회수라 무인 허용 근거가 성립하며, 단 자동 트리거는 eligible 한정이다.
+**호출 주체·시점**: create·done의 호출 주체는 **메인 세션 단일**이다(§5 state writer 원칙 준용) — 서브에이전트는 게이트를 호출하지 않으며, 메인이 create 후 worktree 경로를 ③구현 스폰 프롬프트에 인계한다. 팬아웃 병렬 실행(병렬 게이트 exit 0)은 렌즈별 하위 task-id(`<task-id>-l<n>`)로 개별 create한다(§2 팬아웃·§5 경로 고정과 연결). **sweep은 done 누락의 안전망**이다 — 메인이 새 task-id를 부여할 때(과업 개시) `sweep --dry-run`을 1회, `disk.low:true`가 관측되면 `--artifacts-only`로 부산물을 먼저 회수해 디스크를 확보한 뒤 create한다. 실제 sweep은 사용자 명시 시에만 실행한다(무인 salvage 금지 — dry-run은 무변경이라 예외). 유일한 예외가 r43 부산물 회수다: `sweep --artifacts-only`·create 자동 트리거는 salvage(소스 보존)가 아니라 무손실 ignored 부산물 회수라 무인 허용 근거가 성립하며, 단 자동 트리거는 eligible 한정이다.
 
 **판정 권한**: done 판정은 메인 세션이 한다(§4 평행) — 게이트는 salvage→제거의 기계 절차만 수행하며 state.json을 쓰지 않는다(레지스트리 worktree.json은 게이트 영역). 호출 계약: 메인이 state.json에 phase=done을 패치한 뒤 `done`을 호출한다 — 게이트가 phase를 검사해 phase≠done이면 exit 2로 차단한다(r25·과업 중단·폐기·레지스트리 소실 혼합도 phase 전환 후).
 
@@ -257,7 +257,7 @@ state.json 선택 필드 `tree_claim`: `{"session_id": "<id>", "claimed_utc": "<
 
 **격리 가드(r28)** — r27 "알려준다"에 "진행 중 감지·결정론 차단"을 보태는 계층. PreToolUse(Bash) 훅(`tree_claim_hook.py prebash`)이 git 쓰기 서브커맨드마다 check를 재실행해(캐시 TTL 60초) 신규 침입자를 경고하고, foreign alive claim 존재 시에만 전체 스테이징 패턴(`add -A`·`-u`·`.`·`./`·`commit -a`, pathspec 없음)을 deny로 차단한다 — 단독 세션과 pathspec 지정 커밋은 무간섭(오탐 0). **이 차단 가드는 이 저장소의 국소 선택 어댑터다(미러 환경 미작동 — 위 하니스 어댑터 수식어 계승)**. **1세션 1트리 원칙**: 복수 세션이 같은 트리를 다루는 것은 원칙적으로 회피하며(claim 경고 시 읽기전용 전환·격리), **타 claim 존재 시 pathspec 커밋 의무**가 있다 — 전체 스테이징 금지. 경고·deny 모두 격리 명령 원문(`python3 scripts/worktree_gate.py create --task <task-id>` — 호출 주체는 메인)과 유령 탈출 안내를 포함한다: "상대 claim이 유령(세션 종료)으로 보이면 tree_gate.py status 확인 후 레지스트리 파일 수동 삭제 — prune은 alive 불가침". 긴급 회수는 env `TREE_GATE_HOOKS=0`(prebash 전체 오프 — 재시작 불요; 경고만 남기는 분리 스위치는 없다). 알려진 한계 — 파일 수준 소유권·index.lock 재시도는 범위 밖, xargs·find -exec 뒤 git·스크립트·별칭·`$()`/백틱 치환 내부·괄호 그룹 내부 git·`-C` 등 귀속 불확실 세그먼트(deny 한정)·비Bash 쓰기 도구(Edit·Write)·SessionStart 통보~첫 캐시 사이 침입자의 기준선 합류(경고 누락 — deny는 유지)는 미감지, 하니스 밖 직접 터미널 git은 무관. 상세 표는 README '트리 소유 게이트 (r27)' 절의 r28 문단.
 
-**경로 claim(r60)** — 트리 claim은 트리 단위라 병렬 워크트리가 같은 파일을 고치는 충돌을 보지 못한다(r28 한계 '파일 수준 소유권'). 병렬 구현(워크트리 2개 이상)을 위임하기 전에 메인이 task마다 `python3 <skill-dir>/scripts/tree_gate.py path-claim --owner <task-id> --tree <워크트리> --paths <경로…>`로 쓰기 경로를 배정한다. 메인 단일 호출이 직렬화된 배정 경로다. 게이트는 전역 lock 안에서 확인과 기록을 한 처리로 묶고, 겹치는 요청(같은 경로·상하위, 대소문자 무시)은 기록하지 않는다(exit 1 `path_claim_denied`). 거부되면 메인이 경로를 다시 나누거나 두 task를 직렬로 돌린다. **공용 문서(CHANGELOG·README·SKILL 등 대부분 과업이 건드리는 파일)는 메인 세션이 claim하고 통합 단계에서만 쓴다** — state.json 단일 writer 원칙과 같다. 작업 task는 공용 문서 변경을 완료 보고로 전달한다. 커밋 전 대조는 `path-check --staged`(이동은 이전·새 경로 모두)이며, opt-in pre-commit 스니펫(GATES.md)으로 하니스 무관 차단할 수 있다. task 완료·취소 시 메인이 `path-release --owner <task-id> --tree <워크트리>`로 해제한다(worktree_gate done 직전). 경로 claim이 없는 단독 사용은 무간섭이다. 보장은 참여 세션이 모두 배정을 거칠 때만 성립한다(`--no-verify`·훅 미설치 저장소·다른 기계의 clone은 범위 밖).
+**경로 claim(r60)** — 트리 claim은 트리 단위라 병렬 워크트리가 같은 파일을 고치는 충돌을 보지 못한다(r28 한계 '파일 수준 소유권'). 병렬 구현(워크트리 2개 이상)을 위임하기 전에(parallel_gate exit 0 선행) 메인이 task마다 `python3 <skill-dir>/scripts/tree_gate.py path-claim --owner <task-id> --tree <워크트리> --paths <경로…>`로 쓰기 경로를 배정한다. 메인 단일 호출이 직렬화된 배정 경로다. 게이트는 전역 lock 안에서 확인과 기록을 한 처리로 묶고, 겹치는 요청(같은 경로·상하위, 대소문자 무시)은 기록하지 않는다(exit 1 `path_claim_denied`). 거부되면 메인이 경로를 다시 나누거나 두 task를 직렬로 돌린다. **공용 문서(CHANGELOG·README·SKILL 등 대부분 과업이 건드리는 파일)는 메인 세션이 claim하고 통합 단계에서만 쓴다** — state.json 단일 writer 원칙과 같다. 작업 task는 공용 문서 변경을 완료 보고로 전달한다. 커밋 전 대조는 `path-check --staged`(이동은 이전·새 경로 모두)이며, opt-in pre-commit 스니펫(GATES.md)으로 하니스 무관 차단할 수 있다. task 완료·취소 시 메인이 `path-release --owner <task-id> --tree <워크트리>`로 해제한다(worktree_gate done 직전). 경로 claim이 없는 단독 사용은 무간섭이다. 보장은 참여 세션이 모두 배정을 거칠 때만 성립한다(`--no-verify`·훅 미설치 저장소·다른 기계의 clone은 범위 밖).
 
 ## 루프 탈출 게이트(neverstuck) — 선택 반복실패 탈출 계층
 
@@ -305,6 +305,21 @@ state.json 선택 필드 `tree_claim`: `{"session_id": "<id>", "claimed_utc": "<
 **발동·권한** — 적용 시점: 장기 과업 착수·장공백 예상·세션 인계 직전. 적용 판단은 메인(선택 계층 — 기계 강제 아님, 위반은 ④리뷰 관측). state.json 신규 필드 0·Output Contract 라인 추가 없음.
 
 **알려진 한계** — (1) jsonl usage 스키마는 하니스 버전 의존 — 필드 부재·0건은 exit 2 bypass. (2) cache_creation=0 보고 관측(2026-10-22) — hit_ratio 산식은 이 왜곡 가능성을 함께 표기한다. (3) ephemeral_1h·ephemeral_5m 2필드는 TTL 계급(1h·5m) 관측 신호다 — 현재 값 0 관측(2026-10-22), 이 값이 기록되는 세션 관측이 TTL 실측의 재료가 된다. (4) TTL 실측 불가 — 원천 관측치 인용 한정.
+
+## 병렬 스폰 게이트(parallel_gate)·스폰 훅 — 병렬 시 필수 계층(r66)
+
+- **대상**: 서브에이전트·에이전트 CLI 동시 2개 이상의 수명이 겹치는 모든 경우 — 다중 Agent 스폰(동일 메시지·백그라운드 실행 중 추가), Codex B 다중·C exec 다중·B+C, Antigravity `invoke_subagent`·`swarm add` 다중, ChatGPT Work 호스팅 subagent 다중, 메인이 셸로 띄운 `agy -p`·`codex exec`·`codex_role.py exec`·`claude -p` 다중, 혼합 하니스, 청산 병렬, `ops-supervisor`(동시 1개로 계수). **비대상**: 메인 직접 리컨·메인의 병렬 도구 호출·백그라운드 스크립트·사용자가 직접 띄운 세션·직렬 스폰. **중첩 병렬 금지**: 서브에이전트·자식 CLI는 스스로 병렬 스폰하지 않고 게이트도 호출하지 않는다.
+- **두 조건(둘 다 충족 시에만 병렬)**: ① 요금제 선언 ∧ 허용 — `~/.effort-router/plans.json`(사용자만 작성, 메인은 경로·예시만 제시). 허용 목록(메인 기본값 — 외부 상품명의 실재를 단정하지 않는다): claude `max`·`max-5x`·`max-20x`·`ultra` / openai(Codex·Work) `pro-200`·`pro-500`(`business`·`plus` 차단) / gemini `ultra-<N>x`, N≥5(배수 없는 `ultra` 차단). ② 사용자 지시 — 발화 원문 전체(정규화 후 끝 문장부호 제외)가 허용 목록과 정확히 일치할 때만 긍정이다: `병렬로 돌려`·`병렬로 해`·`동시에 돌려`·`병렬로 ㄱㄱ`·`병렬 ㄱ`·`병렬로 고고`·`ㅇㅋ 병렬로 ㄱㄱ`·`run these in parallel`·`이 과업 병렬 허용`(길이 상한 24자, 허용 목록은 parallel_gate.py의 DIRECTIVE_ALLOWLIST 1곳). 그 밖에 병렬 어휘(병렬·동시·한꺼번·parallel)가 든 발화는 허가하지 않는다(`directive_confirm_required` → 직렬): 메인이 사용자에게 선택지 1회 확인('이 과업 병렬 허용' / '직렬')을 하고(Claude Code는 AskUserQuestion, 다른 하니스는 대응 질문 수단), 고른 라벨을 `--directive`로 재호출한다. 확인 전에는 직렬이다. 부정 어휘 블랙리스트는 쓰지 않는다 — 정형 지시에 부정이 섞이면 일치하지 않아 확인 경로로 간다. 지시 유효 범위는 그 과업(task-id)이다.
+- **호출**: `python3 <skill-dir>/scripts/parallel_gate.py --platform {claude-code|codex|chatgpt-work|antigravity} [--include …] --count N --save docs/task-id/<task-id>/ --directive=-`(발화 원문은 따옴표 친 heredoc `<<'EOF'`로 stdin에 넣는다 — 셸 치환 방지) (Windows `python <skill-dir>\scripts\parallel_gate.py`). 판정: exit 0 ∧ `decision=parallel` → 병렬(동시 ≤ N) · exit 1 `serial` → 렌즈 1개씩 직렬(reasons 인용) · exit 2 ∧ `decision=bypass_glm` → GLM 규칙 · 그 외·JSON 없음 → `gate_unavailable` → 직렬 + stderr 첫 줄 인용·사용자 1회 고지.
+- **비허용·지시 없음**: 직렬 스폰. `ops-supervisor` 대체 수단은 Claude Code·Codex `spawn_watchdog.py`, Antigravity는 감시 파일이 있으면 `spawn_watchdog.py`, 없으면 메인 수동 워치독, ChatGPT Work는 메인 수동 확인이다. 셀프 3렌즈는 스폰 자체가 불가능한 환경에서만 쓴다.
+- **Claude Code 스폰 훅(기계 강제)**: 전역 `~/.claude/settings.json` PreToolUse `Agent|Task` → `parallel_spawn_hook.py`. 실행 중 서브에이전트가 있으면 같은 세션의 유효 허가(count ≥ k+1, task phase 유효)가 없을 때 거부한다. 판별 불가·오류는 거부(fail-closed)이고 사유에 오프 스위치 `EFFORT_ROUTER_PARALLEL_HOOK=0`(사용자가 Claude Code env에 설정 후 재시작) 안내가 붙는다. 설정에는 `"onFailure":"block"`이 필수이며, 미지원 버전(<2.1.295)은 fail-open이 남는다.
+- **철회 규칙**: 사용자가 병렬 해제·중지를 말하면 메인이 즉시 `parallel_gate.py --revoke --save docs/task-id/<task-id>/`를 실행한다(해당 과업 허가 제거). 허가는 발급 후 6시간 뒤 훅이 무효로 본다.
+- **Codex·Gemini·ChatGPT**: 훅이 없다. 문서 규칙 + 게이트로만 강제한다(자기 증명 한계 — 메인이 지시를 위조하거나 HOME을 재지정하면 막을 수 없고, 발췌·sha256·config_path 감사로 사후 검증한다).
+- **Z.ai GLM 백엔드**: 게이트·훅 미적용(exit 2 `bypass_glm`). 심층 동시성 상한(glm.md)이 그대로 병렬 규칙이다.
+- **목록 밖 하니스**(Devin·Classic): 병렬 없음. ZCode는 GLM 규칙을 따른다.
+- **판정 인용**: 병렬 구성을 적을 때 게이트 로그(exit·decision·reasons)를 보고에 인용한다. 인용 없는 병렬 표기는 라우팅 위반이다.
+- **미러·의존**: stdlib-only, `deploy_global.py` MIRROR_MANIFEST에 4파일 동봉(+4, 미러 2곳).
+- 요금제 `Ultra`(Claude·Gemini)와 ChatGPT reasoning 표기 `Ultra`는 별개다.
 
 ## 2. 라우팅 테이블
 
@@ -382,10 +397,10 @@ state.json 선택 필드 `tree_claim`: `{"session_id": "<id>", "claimed_utc": "<
 
 ## ●●● 팬아웃
 
-Codex에서는 아래 팬아웃 절차를 그대로 쓰지 않고 다음으로 치환한다. 읽기 역할(렌즈·리뷰)은 B로 스폰한다: `codex_role.py b-prep` → `spawn_agent(agent_type=<role>)` → `b-check --expect-digest <b-prep의 snapshot_sha256>`(부모 트리 대상만, model·effort 적용은 실측 전 — TESTS.md r64 U1). 다른 트리(워크트리) 대상 읽기 리뷰는 C read-only로 보낸다. B 렌즈 실행 중에는 같은 task-dir로 C exec를 동시에 돌리지 않는다(b-check 오탐 — r64 재리뷰 N1, 동시 C는 저장소 밖 별도 task-dir). 쓰기 병렬은 C(`codex_role.py exec`)만 쓴다. worktree_gate create와 경로 claim이 선행돼야 하고, 자식은 커밋하지 않으며, 커밋은 메인이 한다. 절차 원문은 platforms/codex.md의 'Subagent execution'이다.
+Codex에서는 아래 팬아웃 절차를 그대로 쓰지 않고 다음으로 치환한다. 읽기 역할(렌즈·리뷰)은 B로 스폰한다: `codex_role.py b-prep` → `spawn_agent(agent_type=<role>)` → `b-check --expect-digest <b-prep의 snapshot_sha256>`(부모 트리 대상만, model·effort 적용은 실측 전 — TESTS.md r64 U1). 다른 트리(워크트리) 대상 읽기 리뷰는 C read-only로 보낸다. B 렌즈 실행 중에는 같은 task-dir로 C exec를 동시에 돌리지 않는다(b-check 오탐 — r64 재리뷰 N1, 동시 C는 저장소 밖 별도 task-dir). B 렌즈 여럿·C 동시·B+C 등 동시 2개 이상은 parallel_gate exit 0 후에만 한다. 쓰기 병렬은 C(`codex_role.py exec`)만 쓴다. worktree_gate create와 경로 claim이 선행돼야 하고, 자식은 커밋하지 않으며, 커밋은 메인이 한다. 절차 원문은 platforms/codex.md의 'Subagent execution'이다.
 
 
-`plan-adversary-xhigh`를 병렬 스폰, 프롬프트마다 렌즈 1개:
+`plan-adversary-xhigh`를 렌즈마다 스폰한다 — parallel_gate exit 0이면 병렬, 아니면 렌즈 직렬(1개씩). 프롬프트마다 렌즈 1개:
 
 - **기본 3렌즈** (L티어): 완전성 / 기술적 오류 / 위험
 - **5렌즈** (XL티어): + 단순성 / 검증성
@@ -396,7 +411,7 @@ Codex에서는 아래 팬아웃 절차를 그대로 쓰지 않고 다음으로 �
 - 설계·디자인 문서: ①얇은 계획(**문서 과제의 심층 ①·Phase 분해 의무는 ②초안 팬아웃 심층으로 대체**) → ③초안 작성(초안 작성 역할 = 명세 영역 — `plan-*`, §2 모델 정책 '명세 작성' 행 준용) → ②초안 팬아웃 → 수정(**반려 시 수정 주체 = 초안 작성 스폰 재호출** — '원 계획 에이전트 재호출'의 문서 과제 적용형) → ④리뷰.
 - 렌즈 해석: 완전성 = 요구·범위 누락 / 기술적 오류 = 내적 일관성·실행 가능성 / 위험 = 다운스트림 파급·되돌림 비용 / XL 추가: 단순성 = 과잉 설계, 검증성 = 완료 판정 불가 항목. 심각도는 하단 '심각도 정의'(모든 리뷰 에이전트 공통)에 준한다 — 문서 과제 해석은 그 블록에 통합돼 있다.
 - ①이 지정한 §3 대체 확인 수단이 완전성 렌즈의 요구 커버리지 기준이자 ④ claims가 된다 — grep 문구 일치는 claims에 쓰지 않는다(메인 자체 확인 수단), 문서 과업 claims에는 외부 원천 대조 1건 이상을 포함한다. 보안 통제 대상 설계 문서는 보안 렌즈 심화 또는 교차검증 1건을 병행한다.
-- **팬아웃 불가 하니스 폴백** — 스폰 병렬화 불가 환경(ChatGPT Work·Classic, 팬아웃 OFF 어댑터)은 메인 세션 셀프 3렌즈 순차 검토로 치환한다(팬아웃 라인 `ON: 셀프 3렌즈 순차` 투명 표기, 또는 사용자 고지). '자기 산출물 검토는 검토가 아니다'는 M+의 검토 **위임**에 관한 규칙이다 — 폴백은 이행 불가 환경의 최소 보존이며 투명 표기로 검증 가능성을 유지한다. 셀프 순차 검토는 반려 게이트의 '다른 렌즈 1개 이상 확인' 요건을 충족하지 못한다 — 폴백 환경에서 반려 확정은 상위 세션이 핵심 테스트 1회 재실행(결정론 신호)으로 교차 확인한 뒤 내린다(사용자 정지·승인 없음).
+- **팬아웃 불가 하니스 폴백** — 서브에이전트 스폰 자체가 불가능한 환경(ChatGPT Classic, 스폰 통로가 없는 어댑터, 호스팅 subagent를 요청할 수 없는 ChatGPT Work 세션)은 메인 세션 셀프 3렌즈 순차 검토로 치환한다(팬아웃 라인 `ON: 셀프 3렌즈 순차` 투명 표기, 또는 사용자 고지). 병렬 게이트 비허용·지시 없음은 폴백 사유가 아니다 — 렌즈 직렬 스폰이다. '자기 산출물 검토는 검토가 아니다'는 M+의 검토 **위임**에 관한 규칙이다 — 폴백은 이행 불가 환경의 최소 보존이며 투명 표기로 검증 가능성을 유지한다. 셀프 순차 검토는 반려 게이트의 '다른 렌즈 1개 이상 확인' 요건을 충족하지 못한다 — 폴백 환경에서 반려 확정은 상위 세션이 핵심 테스트 1회 재실행(결정론 신호)으로 교차 확인한 뒤 내린다(사용자 정지·승인 없음).
 
 **반려 게이트:**
 
@@ -419,7 +434,7 @@ Codex에서는 아래 팬아웃 절차를 그대로 쓰지 않고 다음으로 �
 | 패턴 | 본 스킬 계약 대응 |
 |------|------------------|
 | 파이프라인 | 티어 단계 순차 — ①계획→③구현→④리뷰(승인 산출물 이후 진행) |
-| 팬아웃/팬인 | ●●● 팬아웃 — 렌즈 병렬 후 메인 병합(병합 산출물 정형) |
+| 팬아웃/팬인 | ●●● 팬아웃 — 렌즈 병렬(병렬 게이트 통과 시)·직렬 후 메인 병합(병합 산출물 정형) |
 | 전문가 풀 | §2 화이트리스트 역할 선택 호출(존재 ≠ 허가) |
 | 생성-검증 | ③→④ + 반려 게이트 — 반려 수정·gap 재구현은 각 1회, 이후 미해소는 blocked(사용자 보고) |
 | 감독자 | 메인 세션 역할 — 워치독·재스폰 판정·경로 전환(§3. ops-supervisor는 온디맨드 감시 보조, 판정권은 메인 — §2) |
@@ -436,12 +451,12 @@ Codex에서는 아래 팬아웃 절차를 그대로 쓰지 않고 다음으로 �
 - **증거기반 보고** — 구현 에이전트 완료 보고는 테스트 '결과 서술'이 아니라 실행 명령 원문 + exit code. 상위 세션은 핵심 테스트 1회 재실행을 기본 절차로. 핵심 테스트가 없는 과제(문서·설정)는 계획 단계에서 대체 확인 수단(diff·스키마 검증·외부 원천 대조)을 claims에 지정한다 — grep 문구 일치는 메인 자체 확인용이며 claims 형태로 쓰지 않는다.
 - **검증 입력 변경 보고** — 구현 완료 보고의 변경 파일 목록(§5 ③행 산출 계약)에 검증 입력(테스트 파일·conftest·테스트 러너 설정) 변경이 포함되면 변경 파일과 사유를 명시한다. 미보고 검증 입력 변경은 ④리뷰 claims 밖 보고의 표적이다(기계 검출은 검증 핀 게이트).
 - **외부 효과 멱등** — 외부 상태를 변경하는 명령(이슈·PR·코멘트·배포)은 실행 전 의도를, 실행 후 영수(URL·ID·exit code)를 보고에 남긴다. 영수가 없으면 '결과 미확인'으로 기록하고 맹목 재실행으로 이중 생성하지 않는다 — 재시도는 존재 조회로 시작한다.
-- **리컨 병렬화** — ①계획 스폰 직후 메인 세션은 계획 도착을 기다리지 않고 확정 필요한 read-only 리컨을 병렬 수행한다: 백업 스냅샷, grep 대상·문구 위치 확정, 파일 지도, 테스트 목록. 결과는 계획 번들 병합 또는 메인 자체 확인 대상 등록(병합 주체 = 메인 세션). 스폰 없음 — 메인 세션 직접(화이트리스트 불변). 리컨은 검증 준비이지 선행 게이트가 아니다 — 계획 도착 전 미완료분은 수령 후 완료한다.
+- **리컨 병렬화** — ①계획 스폰 직후 메인 세션은 계획 도착을 기다리지 않고 확정 필요한 read-only 리컨을 병렬 수행한다: 백업 스냅샷, grep 대상·문구 위치 확정, 파일 지도, 테스트 목록. 결과는 계획 번들 병합 또는 메인 자체 확인 대상 등록(병합 주체 = 메인 세션). 스폰 없음 — 메인 세션 직접(병렬 게이트 대상 아님)(화이트리스트 불변). 리컨은 검증 준비이지 선행 게이트가 아니다 — 계획 도착 전 미완료분은 수령 후 완료한다.
 - **스폰 통로 판정 = 실호출 프로브** — 도구 탐색(ToolSearch 등) 0매칭은 스폰 통로 부재의 증거가 아니다(2026-10-22 실측: Claude Code 2.1.304+ Agent 도구는 매니페스트 등록·정상 동작하나 탐색 색인 미등록 — 오판으로 폴백 2회). 스폰이 필요한데 탐색이 비었으면 경량 프롬프트 직접 호출 1회로 판정하고, unknown-tool 오류가 나올 때만 §2 팬아웃 폴백(셀프 3렌즈)에 들어간다.
 - **스폰 워치독** — 메인 세션은 스폰을 방치하지 않는다. 비동기·장기 스폰은 10분 무진행 → 1분 간격 3회 확인 버스트로 점검한다(하니스의 상태 조회·출력 확인 수단) — 버스트 중 1회라도 변화면 정상 복귀·타이머 리셋(오탐 0), 3회 연속 무변화일 때만 무활동 확정으로 판정한다. 기계 감시는 `python3 scripts/spawn_watchdog.py --watch-file <세션 jsonl> --repo . --save docs/task-id/<task-id>/`(보고만 — 판정·정지·재스폰은 메인)이 담당하며, 장기·비동기 스폰 착수 시 --watch 기동 또는 스폰 프롬프트에 감시 줄 사전 명시, 둘 중 하나를 수행한다. 무활동 확정은 사망 확정이 아니다 — 정상 종료(완료 보고 후 종료)를 포함하므로 exit 1 수신 시 상태 파일 phase(done 여부) 대조와 signals 경로·mtime 근거의 마지막 산출 열람을 재스폰 판정 전에 수행한다. 재스폰은 동일 역할 2회까지 — 초과 시 역할 재분배 또는 ① 회귀로 경로를 바꿔 자율 진행한다(사용자 정지·승인 요구 없음). 정지 수단이 없는 하니스는 스폰 프롬프트에 종료 시한을 사전 명시한다. 재스폰 프롬프트에는 직전 스폰의 진단(부분 출력·정지 지점)을 데이터로 주입한다(존재할 때 한정, §5 주입 방어 준용) — 진단 없는 재스폰은 같은 지점에서 다시 막힌다.
-- **스폰 수명 분할** — ③구현 스폰은 구현·자기 검증 완료 보고 시점에 종료한다. 완료 이후 파생 작업(게이트 원장 등록·청산 꼬리·후속 정리)은 별도 스폰(신규 컨텍스트 — 경량 역할 우선) 또는 메인이 수행한다. 인계는 증거번들·state.json 계약을 그대로 쓴다(재구성 비용 0 전제). 독립 청산 과업은 병렬 스폰 허용(§3 병렬 유지 원칙 준수). 스폰 경계가 분할되면 워치독의 감시 단위(스폰별 진행 신호)도 명확해진다.
+- **스폰 수명 분할** — ③구현 스폰은 구현·자기 검증 완료 보고 시점에 종료한다. 완료 이후 파생 작업(게이트 원장 등록·청산 꼬리·후속 정리)은 별도 스폰(신규 컨텍스트 — 경량 역할 우선) 또는 메인이 수행한다. 인계는 증거번들·state.json 계약을 그대로 쓴다(재구성 비용 0 전제). 독립 청산 과업은 병렬 스폰 허용(병렬 게이트 exit 0일 때 — 아니면 직렬, §3 병렬 유지 원칙 준수). 스폰 경계가 분할되면 워치독의 감시 단위(스폰별 진행 신호)도 명확해진다.
 - **상한 우회 금지** — 실행 상한(Output Contract 착수 선언)은 task-id가 아니라 작업 실체에 귀속한다 — 같은 작업의 task-id 재부여·신규 번들 발급으로 상한을 초기화하지 않는다. ①회귀·번들 갱신(경로 전환)은 우회가 아니다 — 재스폰·재작성 카운터는 갱신 후에도 이어진다.
-- **대기 시 행동**(M+·비긴급) — 머지·게이트·리뷰·스폰 완료 대기 중 멈춘 채 보고만 기다리지 않는다: 독립 과업(경량 작업 우선)으로 전환, 전환 불가 시 리컨·다음 과업 계획 수립으로 대기를 쓴다(①계획 스폰 대기는 리컨 병렬화). 전환은 대기 예상 시간이 전환 비용보다 길 때다(짧은 대기마다 컨텍스트 전환을 강제하지 않는다). 이미 통과한 게이트·검증의 재실행은 전환 행동에서 제외한다. 어느 대기종이든 한 스폰의 장기화가 독립 후속 스폰을 정지시키지 않는다(병렬 유지는 백엔드 동시성 상한이 우선). 근거: 대기 중 다음 과업 정지·게이트 3회 중복 실행 실측.
+- **대기 시 행동**(M+·비긴급) — 머지·게이트·리뷰·스폰 완료 대기 중 멈춘 채 보고만 기다리지 않는다: 독립 과업(경량 작업 우선)으로 전환, 전환 불가 시 리컨·다음 과업 계획 수립으로 대기를 쓴다(①계획 스폰 대기는 리컨 병렬화). 전환은 대기 예상 시간이 전환 비용보다 길 때다(짧은 대기마다 컨텍스트 전환을 강제하지 않는다). 이미 통과한 게이트·검증의 재실행은 전환 행동에서 제외한다. 어느 대기종이든 한 스폰의 장기화가 독립 후속 스폰을 정지시키지 않는다(병렬 유지는 백엔드 동시성 상한·병렬 게이트가 우선 — 비허용이면 후속 스폰은 앞 스폰 종료 후 띄우고, 대기는 스폰 없는 메인 작업으로 쓴다). 근거: 대기 중 다음 과업 정지·게이트 3회 중복 실행 실측.
 - **계약은 인계·상태·증지만 규정** — 서브에이전트 내부 실행(도구 사용·구현 경로·디버깅 전략)은 규정하지 않는다.
 - **미해결 검토** — 동일 접근 2회 연속 실패, 재현 불안정, 또는 테스트가 반복 실패하면 실행을 중단하고 `gpt-6.2-sol / high`로 원인 분석과 해결안을 검토한다. 재계획과 고난도 판단은 `gpt-6.2-sol / high`, 확정된 일반 구현은 `gpt-6-luna / max`로 진행한다. (메인 세션 수행 — 서브에이전트에 위임하면 해당 역할의 `gpt-6.2-sol / medium`)
 - **메인 세션 model·effort는 UI 또는 `/model`로만 변경**한다. 에이전트는 변경했다고 주장하지 않고 필요한 전환을 안내한다.
@@ -534,16 +549,16 @@ Codex와 ChatGPT는 §2의 OpenAI 모델 정책을 직접 적용한다. 다른 �
 | 서브에이전트 | `~/.claude/agents/` + Agent 스폰 | 멀티에이전트 도구(`spawn_agent` 등, 기본 on)·커스텀 에이전트 TOML(`~/.codex/agents/`·`.codex/agents/`) |
 | effort | 에이전트 파일 frontmatter 고정 | `model_reasoning_effort`(low~max, 지원 범위는 모델 의존)·스폰 기본값 `agents.default_subagent_reasoning_effort` |
 | 모델 지정 | 호출 시 `Agent(model:)` 덮어쓰기 | 스폰 시 명시(없으면 `agents.default_subagent_model`) |
-| 팬아웃(§2) | `plan-adversary-xhigh` 병렬 | 독립된 하위 작업이 있을 때 동명 custom agent를 스폰하며 L=3렌즈, XL=5렌즈 — 렌즈는 읽기 역할이므로 B(`spawn_agent(agent_type=…)`, r64), 쓰기 병렬은 C(`codex_role.py exec`)만 |
+| 팬아웃(§2) | `plan-adversary-xhigh` 병렬(게이트 exit 0)·직렬 | 독립된 하위 작업이 있을 때 동명 custom agent를 스폰하며 L=3렌즈, XL=5렌즈 — 렌즈는 읽기 역할이므로 B(`spawn_agent(agent_type=…)`, r64), 쓰기 병렬은 C(`codex_role.py exec`)만 |
 | 상태·인계(§5) | state.json + 증거번들(스폰 간 인계) | 파일 계약은 하니스 무관 — 수동 운반 시에만 성립 |
 | 컨텍스트 등재 | CLAUDE.md·스킬 | AGENTS.md(`~/.codex/` → 리포 → 하위 디렉터리) + 로컬 Skill |
 
 - **ChatGPT 데스크톱 앱 Codex 화면**: Codex CLI와 같은 로컬 Skill·`config.toml`·custom agents를 사용한다.
-- **ChatGPT Work**: Skill은 사용할 수 있으나 로컬 Codex custom-agent TOML을 전제로 하지 않는다. 에디터의 모델·reasoning control에서 §2 조합을 선택하고, 호스팅 subagent는 실제 독립 병렬 작업이 있을 때만 요청한다. 로컬 Codex의 B·C 스폰 경로(platforms/codex.md 'Subagent execution')는 Work에 적용되지 않는다.
+- **ChatGPT Work**: Skill은 사용할 수 있으나 로컬 Codex custom-agent TOML을 전제로 하지 않는다. 에디터의 모델·reasoning control에서 §2 조합을 선택하고, 호스팅 subagent는 실제 독립 병렬 작업이 있을 때만 요청한다. 로컬 Codex의 B·C 스폰 경로(platforms/codex.md 'Subagent execution')는 Work에 적용되지 않는다. 동시 2개 이상은 병렬 게이트(`chatgpt-work`) exit 0일 때만. 게이트를 실행할 수 없으면 하나씩 요청한다(Work 병렬은 사실상 불가할 수 있다).
 
-- **GLM Coding Plan(Z.ai)**: 하니스가 아니라 Claude Code의 백엔드 교체다 — 적용 대상에 Claude Code가 공식 포함됨. 슬롯 실체가 프록시 매핑을 따르고 effort 강등(§3 실측)이 발생할 수 있다. 이원 모델 정책으로 모든 플랜이 GLM-5.4와 GLM-5.3-Flash를 포함해 3종을 지원한다(docs.z.ai/devpack/overview 2026-11-24) — 라우터 정책은 GLM-5.4와 GLM-5.3-Flash만 쓴다 — 치환 기준과 비전(시각 이해 MCP 번들 — Claude Code `Read` 경로 실측은 `platforms/glm.md`)은 `platforms/glm.md`를 따른다(zcode.md는 동결 어댑터 — 사용 요청 시 본문에서 재생성). 심층(high급) 스폰은 백엔드 동시성 상한 내에서만 병렑한다(GLM-5.4 상한 1 — 5.4는 미실측 보수 기본값 · 팬아웃은 렌즈 직렬화·경량 렌즈 병렬로 치환, `platforms/glm.md`) — 직렬이 기본이며 사용자 발화로 심층 병렬 모드에 진입한다(언제든 즉시 전환·해제 발화 또는 대화 세션 종료까지 지속, 무지정 2).
-- **Claude Code 10세션 토폴로지**: 세션 1 두뇌(메인)·세션 2 감시 Ops(`ops-supervisor`)·세션 3–10 작업 슬롯(심층 1(직렬 기본 — 사용자 발화로 병렬 모드 전환·세션 한정 지속) + 경량 7)의 자율 병렬 운용 형태다 — 슬롯 배정·GLM 동시성 치환·두뇌 프로토콜은 `platforms/CLAUDE.md`를 따른다.
-- **Google Antigravity (`agy` CLI · IDE · Antigravity 2.0, Gemini)**: 전역 스킬(`~/.gemini/config/skills/effort-router/`, 호환 미러 `~/.agents/skills/effort-router/`), 전역 규칙(`~/.gemini/config/rules/effort-router.md`, `trigger: always_on`), 기본 모델(`~/.gemini/antigravity-cli/settings.json` `"model": "gemini-4-argon-medium"`), 커스텀 서브에이전트 11종(`~/.gemini/config/agents/*.md`, 전 종 `inheritCustomizations: false`·읽기 전용 4종 `edit_file`·`write_file` 제외, `invoke_subagent` 호출)을 공유한다. 로더 `model:` 4티어(`inherit|pro|flash|flash_lite`) 제약 때문에 정확한 슬러그(`gemini-4-hydrogen-high`·`gemini-4-argon-high`·`gemini-4-carbon-high`) 강제 시 `agy -p --model <슬러그>` 또는 `swarm(action="add", model="<슬러그>")`를 사용하며, 전역 설치 무결성은 `scripts/verify_gemini_install.py`로 검증한다(`platforms/gemini.md` 참조).
+- **GLM Coding Plan(Z.ai)**: 하니스가 아니라 Claude Code의 백엔드 교체다 — 적용 대상에 Claude Code가 공식 포함됨. 슬롯 실체가 프록시 매핑을 따르고 effort 강등(§3 실측)이 발생할 수 있다. 이원 모델 정책으로 모든 플랜이 GLM-5.4와 GLM-5.3-Flash를 포함해 3종을 지원한다(docs.z.ai/devpack/overview 2026-11-24) — 라우터 정책은 GLM-5.4와 GLM-5.3-Flash만 쓴다 — 치환 기준과 비전(시각 이해 MCP 번들 — Claude Code `Read` 경로 실측은 `platforms/glm.md`)은 `platforms/glm.md`를 따른다(zcode.md는 동결 어댑터 — 사용 요청 시 본문에서 재생성). 심층(high급) 스폰은 백엔드 동시성 상한 내에서만 병렑한다(GLM-5.4 상한 1 — 5.4는 미실측 보수 기본값 · 팬아웃은 렌즈 직렬화·경량 렌즈 병렬로 치환, `platforms/glm.md`) — 직렬이 기본이며 사용자 발화로 심층 병렬 모드에 진입한다(언제든 즉시 전환·해제 발화 또는 대화 세션 종료까지 지속, 무지정 2). 요금제 게이트·스폰 훅(r66)은 Z.ai 호스트에 미적용.
+- **Claude Code 10세션 토폴로지**: 세션 1 두뇌(메인)·세션 2 감시 Ops(`ops-supervisor`)·세션 3–10 작업 슬롯(심층 1(직렬 기본 — 사용자 발화로 병렬 모드 전환·세션 한정 지속) + 경량 7)의 운용 형태다(Anthropic 백엔드의 동시 스폰은 병렬 게이트 exit 0 + 스폰 훅 허용일 때만, Z.ai GLM은 GLM 동시성 규칙) — 슬롯 배정·GLM 동시성 치환·두뇌 프로토콜은 `platforms/CLAUDE.md`를 따른다.
+- **Google Antigravity (`agy` CLI · IDE · Antigravity 2.0, Gemini)**: 전역 스킬(`~/.gemini/config/skills/effort-router/`, 호환 미러 `~/.agents/skills/effort-router/`), 전역 규칙(`~/.gemini/config/rules/effort-router.md`, `trigger: always_on`), 기본 모델(`~/.gemini/antigravity-cli/settings.json` `"model": "gemini-4-argon-medium"`), 커스텀 서브에이전트 11종(`~/.gemini/config/agents/*.md`, 전 종 `inheritCustomizations: false`·읽기 전용 4종 `edit_file`·`write_file` 제외, `invoke_subagent` 호출)을 공유한다. 로더 `model:` 4티어(`inherit|pro|flash|flash_lite`) 제약 때문에 정확한 슬러그(`gemini-4-hydrogen-high`·`gemini-4-argon-high`·`gemini-4-carbon-high`) 강제 시 `agy -p --model <슬러그>` 또는 `swarm(action="add", model="<슬러그>")`를 사용하며, 전역 설치 무결성은 `scripts/verify_gemini_install.py`로 검증한다(`platforms/gemini.md` 참조). 다중 동시 `invoke_subagent`·`swarm add`·`agy -p`는 병렬 게이트 대상이다.
 - 표의 '미확인'은 공식 문서에서 확인하지 못한 항목이다 — 확인 전까지 단정하지 않는다.
 - 하니스별 삽입 단편과 설치 절차는 동봉 `platforms/`에 둔다 — 본문이 우선, 어댑터는 파생이다. 활성 하니스(claude·glm·codex·chat-app·zcode·gemini)는 유지 관리한다. 미사용 하니스(qwen·grok) 어댑터는 2026-10-12 삭제했다(동결 근거: 실측 통과 0건·파생 동기화 실패 1건 r11; 2026-11-18 r58에서 `gemini`는 Antigravity 기준으로 재구축·활성화됨).
 - jev 판단 계층은 하니스 무관 계층이다(§5 파일 계약과 동일 — 셸+환경변수 하니스면 어디서나 호출, 키·감사 규칙은 jev 절 준수).
@@ -559,8 +574,8 @@ Codex와 ChatGPT는 §2의 OpenAI 모델 정책을 직접 적용한다. 다른 �
 - 판단 출처: {없음(직접 판정) | jev 추천(<mode> <choice>, confidence <n>, risk_values/safe_noul) → 메인 판정 <채택|기각(근거)>}
 - 작업 단계: {계획 | 검토 | 구현 | PR 리뷰 | 검증}   # state.json phase 대응: 계획=plan, 검토=adversary, 구현=implement, PR 리뷰=review, 검증=verify(메인 직접), 차단=blocked·취소=cancelled(완료 아님 표시)
 - 적용 에이전트·모델·에포트: {agent-file} ({model} / {effort}) — 메인 세션 직접 수행 시 `없음(메인 세션 직접)`
-- 팬아웃: {OFF | ON: plan-adversary-xhigh × 3 (완전성/기술적오류/위험)}
-- 실행 상한: {동시성·재시도 상한의 착수 시 고정 선언 — 심층 동시 N · 재스폰 동일 역할 M회 · 적용 계층(NeverStuck 재작성·보고 라운드, Stagehand max-retries) — 해당 없으면 '없음'}
+- 팬아웃: {OFF | ON: plan-adversary-xhigh × 3 (완전성/기술적오류/위험) [병렬 — parallel_gate exit 0 | 직렬 — exit 1 <reasons> | 직렬 — gate_unavailable <stderr 1줄> | GLM 규칙 — exit 2]}
+- 실행 상한: {동시성·재시도 상한의 착수 시 고정 선언 — 심층 동시 N · 병렬 게이트 {허용 N | 비허용 → 동시 1} · 재스폰 동일 역할 M회 · 적용 계층(NeverStuck 재작성·보고 라운드, Stagehand max-retries) — 해당 없으면 '없음'}
 - 단계 상태: {phase → next} (§5 적용 시 state.json 기준 — S티어는 완료 시 최소 기록 1회만·실행 중 이 라인 미기입, §5 'S티어 최소 기록')
 - 실행 지침 요약: {해당 티어 제약조건 인용}
 ```
@@ -569,9 +584,9 @@ Codex와 ChatGPT는 §2의 OpenAI 모델 정책을 직접 적용한다. 다른 �
 
 Output Contract의 '판단 출처' 라인은 jev 미사용·폴백 여부의 감사 표지다.
 
-ChatGPT Work에서는 적용 에이전트 라인에 `없음(ChatGPT Work 단일 세션)`과 선택한 모델·에포트를 적는다. 다른 하니스에서는 대응물 또는 `없음(단일 세션)`을 적고, 단계 상태 라인은 §5 인계를 실제로 운반할 때만 기입한다. 팬아웃을 직렬·혼합 구성으로 실행할 때는 팬아웃 라인에 실제 실행 구성을 적는다(예: `ON: 심층 ×1 직렬 + 경량 ×2 병렬`) — 라인과 실제 스폰 구성의 불일치는 라우팅 위반이다. 실행 상한 라인의 불일치도 라우팅 위반이다.
+ChatGPT Work에서는 적용 에이전트 라인에 `없음(ChatGPT Work 단일 세션)`과 선택한 모델·에포트를 적는다. 다른 하니스에서는 대응물 또는 `없음(단일 세션)`을 적고, 단계 상태 라인은 §5 인계를 실제로 운반할 때만 기입한다. 팬아웃을 직렬·혼합 구성으로 실행할 때는 팬아웃 라인에 실제 실행 구성을 적는다(예: `ON: 심층 ×1 직렬 + 경량 ×2 병렬`) — 라인과 실제 스폰 구성의 불일치는 라우팅 위반이다. 실행 상한 라인의 불일치도 라우팅 위반이다. 병렬 구성을 적으면 같은 응답에 parallel_gate 로그(exit·decision·reasons)를 인용한다 — 인용 없는 병렬 표기는 라우팅 위반이다.
 
-실행 상한 라인은 기존 산재 상한 — §3 워치독 재스폰 동일 역할 2회, §6 GLM 심층 동시 1(직렬 기본), NeverStuck 재작성 2회·보고 2라운드, Stagehand max-retries(기본 2, 0..5) — 의 착수 시 통합 선언이지 값 변경이 아니다(각 절의 값은 무수정). 상한의 범위는 동시성·재시도 한정이다 — round·총 라운드 수는 무상한을 유지한다(§5 예산 — 무한 반복 방지는 상한이 아니라 경로 전환). 상한은 task-id가 아니라 작업 실체에 귀속한다(§3 우회 금지). 선언 상한은 해당 작업의 모든 하위 워크플로(팬아웃 하위 task-id 포함)에 공유 적용되며 ③④ 스폰 프롬프트에 주입한다. '없음'은 착수 시점 적용 계층이 확정 0개일 때의 값이며, 실행 중 상황 변화(스폰 발생·사용자 발화 전환) 시 재선언한다 — 착수 시 고정은 기준값 고정이지 재선언 금지가 아니다(§6 세션 중 전환과 정합). state.json 스키마는 무변경이다 — 상한은 Contract 출력과 계획 번들에만 존재한다(최소 정보 원칙).
+실행 상한 라인은 기존 산재 상한 — §3 워치독 재스폰 동일 역할 2회, §6 GLM 심층 동시 1(직렬 기본), 병렬 게이트(비허용 시 동시 1), NeverStuck 재작성 2회·보고 2라운드, Stagehand max-retries(기본 2, 0..5) — 의 착수 시 통합 선언이지 값 변경이 아니다(각 절의 값은 무수정). 상한의 범위는 동시성·재시도 한정이다 — round·총 라운드 수는 무상한을 유지한다(§5 예산 — 무한 반복 방지는 상한이 아니라 경로 전환). 상한은 task-id가 아니라 작업 실체에 귀속한다(§3 우회 금지). 선언 상한은 해당 작업의 모든 하위 워크플로(팬아웃 하위 task-id 포함)에 공유 적용되며 ③④ 스폰 프롬프트에 주입한다. '없음'은 착수 시점 적용 계층이 확정 0개일 때의 값이며, 실행 중 상황 변화(스폰 발생·사용자 발화 전환) 시 재선언한다 — 착수 시 고정은 기준값 고정이지 재선언 금지가 아니다(§6 세션 중 전환과 정합). state.json 스키마는 무변경이다 — 상한은 Contract 출력과 계획 번들에만 존재한다(최소 정보 원칙).
 
 ## 자주 하는 실패
 
@@ -595,6 +610,9 @@ ChatGPT Work에서는 적용 에이전트 라인에 `없음(ChatGPT Work 단일 
 | custom agent가 없는 환경에서 plan-high 등을 실제 agent처럼 지목 | §6 매핑 확인 — ChatGPT Work는 `없음(ChatGPT Work 단일 세션)`, Codex는 설치된 동명 TOML만 사용 |
 | 스폰 후 방치 — 1~2시간 무감시 실행으로 후속 스폰 대기 | 워치독(§3) — 10분 무진행 → 1분 간격 3회 버스트 후 무활동 확정 보고(spawn_watchdog 기계 점검 — 판정은 메인), 정지·재스폰 판정(동일 역할 2회까지) |
 | GLM 백엔드에서 사용자 명시 발화 없이 심층 스폰 동시 2개 이상 팬아웃 | 백엔드 동시성 상한 우선(§6) — 심층 동시 1, 잔여 렌즈 직렬·경량 병렬(사용자 명시 발화 시 병렬 상향 — 무지정 2) |
+| 게이트 없이 또는 exit 0이 아닌데 서브에이전트·에이전트 CLI 동시 2개 이상 | parallel_gate exit 0 ∧ decision=parallel일 때만 — 아니면 1개씩(셀프 3렌즈는 스폰 자체 불가 시만) |
+| exit 2를 통과로 해석 | exit 2는 JSON decision=bypass_glm일 때만 GLM 규칙 — 파일 부재·인자 오류도 python exit 2, JSON 없으면 gate_unavailable(직렬) |
+| 메인·서브에이전트가 plans.json·허가 파일을 작성하거나 문서·정책 서술을 지시로 인용 | plans.json은 사용자만 작성(메인은 경로·예시 제시만), 허가는 게이트만 기록, 지시는 그 과업의 사용자 메시지 원문 발췌만 |
 | 설계·디자인·계획 문서를 적대검토 없이 확정 | 산출 문서 = 다운스트림의 ①계획 산출물 — §1 L 고정 승격, ②팬아웃(불가 시 셀프 3렌즈 순차) 필수 |
 | 반려 후 재호출 프롬프트에 반려 근거 없이 재호출 | 재호출은 무상태다 — 반려 근거(렌즈 판정·결함 원문·심각도)를 데이터로 주입한다(§5 주입 방어 준용) |
 | 테스트 재실행만으로 검증 면역이라 착각 | 약화·삭제된 테스트는 재실행해도 같은 약화본을 통과한다 — 검증 핀(SHA 핀·검증 입력 분리)으로 드러낸다 |
