@@ -358,7 +358,7 @@ Phase 5 설치(사용자 승인 후, 메인): 백업 `~/.effort-router-backups/2
 - 설치 결과: `docs/task-id/r65-codex-sol-medium/install/`(pre-verify.out·dry-run.json·approval.md·deploy.json·post-verify.out·smoke.out·idempotent.json)
 - 검증 증거: `docs/task-id/r65-codex-sol-medium/impl/p1.txt`~`p4.txt`(명령 원문·exit code).
 
-## r66 병렬 요금제 게이트·Claude Code 스폰 훅 (2026-12-13, P0–P5 · P6 미실행)
+## r66 병렬 요금제 게이트·Claude Code 스폰 훅 (2026-12-13, P0–P6 · 훅 라이브 스모크 미실행)
 
 - 요구: 병렬(동시 서브에이전트 2개 이상)은 요금제 선언(사용자 `~/.effort-router/plans.json`) ∧ 명시 병렬 지시 ∧ 허가 기록일 때만 허용한다. Claude Code는 PreToolUse 훅이 허가 없는 동시 2번째 스폰을 거부한다. 그 밖은 직렬이다. GLM(Z.ai)은 기존 규칙을 유지한다.
 - 변경: `scripts/parallel_gate.py`(게이트, 판정은 stdout JSON `decision`) · `scripts/parallel_spawn_hook.py`(훅) · 각 테스트 3파일(`test_parallel_gate.py` 41 · `test_parallel_spawn_hook.py` 35 · `test_parallel_contract_docs.py` 9 (fix2 기준)) · `deploy_global.py` `_SCRIPT_MIRROR_FILES` +4(MIRROR_MANIFEST 89→93, mirror_synced 178→186) · SKILL·AGENTS·어댑터 6종·README·GATES·CHANGELOG 계약 편입.
@@ -367,7 +367,7 @@ Phase 5 설치(사용자 승인 후, 메인): 백업 `~/.effort-router-backups/2
 - C2 판정 매트릭스 (격리 HOME, env -i): (a) config_missing 1 · (b) plus 1 `plan_not_allowed` · (c) business 1 `plan_not_allowed` · (d) pro-200 codex 0 · (e) claude max-20x 0 + 허가 기록 생성 · (f) 지시 제거 1 `directive_missing` · (g) gemini ultra-5x 0 · (h) gemini ultra 1 `plan_unknown` · (i) Z.ai 2 `bypass_glm` · (j) 비Z.ai 프록시 bypass 아님 0 · (k) "병렬로 돌리지 마" 1 `directive_negated` · (l) 원 요구 원문 1 `directive_unrecognized` · (m) 스크립트 부재 exit 2·stdout 0바이트 · (n) `-h` exit 1 JSON `invalid_args`.
 - C3 diff 범위: 작업 트리 변경 19경로(§3 목록과 일치, TESTS.md 포함). `impl/` 로그는 `.gitignore`의 `docs/task-id/` 규칙에 걸려 커밋에 `-f`가 필요하다.
 - C4 dry-run (`deploy_global.py --dry-run --codex-home /mnt/c/Users/lemon/.codex`, 배포 아님): 기준선 changes_total 0 / mirror_drift 0 → r66 후 changes_total 30. mirror_drift 22건은 기존 파일 11개 × 미러 2곳이다. 신규 4파일 × 미러 2곳 = 8건은 mirror_drift가 아니라 changes_total에만 잡힌다(계획 §6 C4 문구 그대로 두고 여기서 정정).
-- C5 (표면 배포·verify·훅 라이브 스모크): **P6 미실행**. 설치본·`~/.claude/settings.json`·`~/.effort-router/` 무변경. 완료 조건은 충족되지 않았다.
+- C5 (표면 배포·verify·훅 라이브 스모크): P6에서 배포·verify 4표면 통과. 훅 라이브 스모크(재시작한 새 세션)는 미실행 — 아래 "r66 P6 배포" 참조.
 - 알려진 한계(계획 §5-H·§8): SendMessage 재개·셸로 띄운 CLI는 훅이 보지 못한다. 허가·원장은 에이전트가 쓸 수 있다(감사 흔적, 위조 방지 아님). 내부 포맷(meta.json `finished`·transcript 규칙, 가정 A11)이 바뀌면 fail-closed로 과차단된다.
 - 계획과 다른 부분: (1) chat-app.md 문장에 `parallel_gate.py` 이름을 추가(§9-C 계약 테스트가 문서마다 스크립트 이름을 요구) (2) README 변경 이력: r58–r60 항목은 무변경(brief 제약)이라 r66 항목만 추가, r64·r65 항목은 미추가 (3) 단계별 full suite(P2·P3·P4·P5) 각각 실행 — 계획 §11의 C1 요구와 일치. 명령 원문과 exit code는 `impl/p1.txt`~`p5.txt`.
 - P6 라이브 스모크 항목(LOW-3, 문서만): `/clear`·resume 뒤 `session_id`가 바뀌면 원장·허가 키가 달라져 과차단·우회 여부를 실측한다. P6에서 확인 전까지 이 한계는 미검증이다.
@@ -385,3 +385,13 @@ Phase 5 설치(사용자 승인 후, 메인): 백업 `~/.effort-router-backups/2
 - fix2 전체 suite(TMPDIR 기본 /tmp): `Ran 634 tests in 253.020s`, `FAILED (failures=1, skipped=1)`, exit 1. 실패 = test_c6 1건 ⊆ pre/failures.txt, 신규 실패 0. Ran 634 = 624 + 4 + 4 + 2. 로그 `impl/fix2.txt`·`impl/scratch/suite-fix2.txt`.
 - **fix3** (리뷰 3회차 CONDITIONAL PASS — 조건 N1, 메인 직접 수정): N1 확인 질문 next는 reasons가 `directive_confirm_required` 하나일 때만(요금제 등 다른 차단 사유가 있으면 serial 문구에 사유 병기) · N2 원문에 결합 문자(Mn, 변형 선택자 제외)가 있으면 positive 불가(결합 취소선 U+0336·U+0338) · N3 과업 디렉터리 삭제 후 revoke가 허가를 지웠으면 `revoked` 보고 · N4 문서 5곳+README의 `--directive=- (heredoc)` 자리표시를 실행 가능한 `--directive=- <<'EOF'` 형태로 · N5 모듈 docstring 갱신. 회귀 테스트 +3(`test_parallel_gate.py` 44).
 - fix3 전체 suite(TMPDIR 기본 /tmp): `Ran 637 tests`, `FAILED (failures=1, skipped=1)`, exit 1. 실패 = test_c6 1건 ⊆ pre/failures.txt, 신규 실패 0. Ran 637 = 634 + 3. dry-run(--codex-home /mnt/c/Users/lemon/.codex) changes_total 30. 로그 `impl/fix3-suite.txt`.
+
+### r66 P6 배포 (2026-12-13 22:55 KST, 사용자 승인 "배포하고 커밋 푸시")
+
+- 배포: `deploy_global.py --codex-home /mnt/c/Users/lemon/.codex` exit 0 — changes_total 30, roles 10, mirror_synced 186, G1–G4 pass(dry-run 기대와 일치: duplicates 0, replaced 0). Gemini `~/.gemini/config/{skills/effort-router,agents,rules}`·`~/.agents/skills/effort-router`는 gemini.md 절차로 재복사(사전 백업 `~/.effort-router-backups/<ts>-r66-gemini`).
+- 전역 설정: `~/.claude/settings.json` PreToolUse에 `Agent|Task` 훅 1건 추가(`onFailure:"block"`, timeout 5, 기존 Bash 훅·나머지 키 불변 단언, 백업 `settings.json.r66.bak`). `~/.claude/CLAUDE.md` 계획 §6 대체 1줄 적용(백업 `CLAUDE.md.r66.bak`).
+- verify 행렬: `verify_global_install.py`(CODEX_HOME=Windows) PASS · `verify_gemini_install.py --require-agy` PASS · 신규 4파일 × 4표면 cmp 16/16 · 문서 8파일 × 2표면(Gemini·agents) cmp 16/16 · rules 1/1 · gemini agents 11/11 · settings.json JSON 유효, matcher `['Bash','Agent|Task']`.
+- 게이트 실홈 스모크(4표면, `--directive="병렬로 ㄱㄱ"`): 전부 exit 1 `config_missing` — plans.json 미작성 상태의 fail-closed 판정. 지시는 `hit: positive`.
+- 훅 스모크(설치본, 격리 HOME): 스폰 1 → 허용(출력 없음) · 실행 중 1 + 허가 없음 → deny · `EFFORT_ROUTER_PARALLEL_HOOK=0` → 통과 · 잘못된 stdin → deny(`stdin_invalid`), 모두 exit 0. 실홈 `~/.effort-router` 미생성 확인.
+- 미완(사용자 필요): (1) `plans.json` 작성 — 사용자 전용, 미작성 상태에서는 Anthropic·Codex·Gemini 병렬이 모두 직렬 (2) 재시작한 새 세션의 훅 라이브 스모크와 `/clear`·resume `session_id` 실측(LOW-3) (3) 다른 진행 과업의 실행 상한 재선언(R-M5).
+- 기록: `docs/task-id/r66-parallel-plan-gate/install/`(dry-run.json·pre-verify.txt·deploy.json·post-verify.txt·smoke-gate.txt·smoke-hook.txt·gemini-backup.txt).
