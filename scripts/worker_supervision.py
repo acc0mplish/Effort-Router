@@ -31,6 +31,35 @@ def _append(path: Path, value: dict) -> None:
         stream.flush()
         os.fsync(stream.fileno())
 
+    if path.name in ("events.jsonl", "acks.jsonl") and path.parent.name == "worker-supervision":
+        _publish_workers(path.parents[3], value)
+
+
+def _publish_workers(task, event):
+    """Publish one task state regardless of the number of worker attempts."""
+    if task.parent.name != "task-id" or task.parent.parent.name != "docs":
+        return
+    try:
+        from harness.observability import _publish
+        result = check_task(task)
+        runs = [run for run in result["workers"] if run["reports"]
+                and run["reports"][-1].get("kind") != "final"]
+        if runs:
+            records, _ = worker_registry.roster(task, _read_rows)
+            deadlines = []
+            for run in runs:
+                last = run["reports"][-1]
+                stamp = datetime.fromisoformat(last["timestamp_utc"].replace("Z", "+00:00"))
+                interval = records.get(run["run_id"], {}).get("interval", 600)
+                deadlines.append(stamp.timestamp() + interval + 5)
+            _publish(task, "failed" if result["pending_alerts"] else "working",
+                     active_workers=len(runs), deadline=min(deadlines),
+                     start=event.get("kind") == "supervisor_started" and not (task / "state.json").exists())
+        else:
+            _publish(task, "failed" if result["pending_alerts"] else "waiting", active_workers=0)
+    except (OSError, ImportError, KeyError, ValueError, TypeError, AttributeError, RuntimeError, OverflowError):
+        pass
+
 
 def _rows(path: Path) -> list[dict]:
     try:

@@ -28,6 +28,45 @@ python3 scripts/run_harness.py stats
 
 시작은 티어·위험·허용 경로를 기록하고, 종료는 변경 지문과 요구별 증거를 대조한다. 호출 관측이 없는 외부 모델·에이전트 수와 비용은 `unknown`이다. 새 설치·업그레이드는 배포 매니페스트에 포함된 `references/`와 `scripts/{harness,router,learning}/` 패키지를 함께 복사한 뒤 설치 검증기를 실행한다. CLI 계약은 [실행 계층 계획](docs/plans/execution-layers.md), 동작 상세는 [SKILL 참조 색인](SKILL.md)을 본다.
 
+## 터미널 감독 상태줄
+
+전역 배포 후 설치본에서 먼저 변경 대상을 확인한다. `--apply`는 기존 파일을 `~/.effort-router-backups/statusline-*/`에 백업한다. 한 클라이언트만 설치하려면 `--host pi`처럼 지정한다. 설정 변경은 새 세션에서 적용한다.
+
+```bash
+s="$HOME/.codex/skills/effort-router/scripts"
+python3 "$s/install_statusline.py"
+python3 "$s/install_statusline.py" --apply
+python3 "$s/statusline.py" codex --width 44 --used 8
+```
+
+Pi·OMP는 확장에서 1초마다, Claude Code는 기존 명령 뒤에서 `refreshInterval`에 따라 갱신한다(기본 1초). Codex CLI는 MCP 상태줄 제공자를 사용하며, 선택한 상태줄 항목을 Worker 집계 아래에 설정 순서대로 표시한다. Agy는 기본 상태줄과 함께 표시한다. 유휴 중에도 갱신하려면 POSIX에서 `er-agy`로 시작한다(`agy`, `tmux` 필요). 별도 터미널에서는 `python3 "$s/statusline.py" agy --watch`로 확인할 수 있다.
+
+```text
+Worker 2  |  과업 12  실패 1  작업 3  검수 2  대기 1  완료 5
+Worker 2 과업12 실1 작3 검2 대1 완5
+```
+
+한글 폭과 기존 표시 칸을 빼고 남은 폭에 맞춘다. 터미널 폭을 알 수 없으면 80칸을 가정하며 `BO_WIDTH`로 지정할 수 있다. `Worker`는 현재 실행 중인 감독 대상 작업자 수다. 과업 총계는 취소를 포함하고 취소는 1건 이상일 때만 표시한다. 미완료는 실패·작업·검수·대기의 합이다. 집계 원본이 손상되면 `Worker --`, 기한이 지나면 `Worker -- 지연`으로 표시한다.
+
+- 같은 세션에서 함께 집계할 작업은 시작 전 `BO_BATCH`를 동일하게 설정한다. 여러 클라이언트가 같은 집계를 봐야 할 때는 시작 전 `BO_SESSION`도 동일하게 지정한다. 지정하지 않으면 로컬 실행기는 세션별로 마지막에 시작한 한 과업을 표시한다. 실행 시도와 감시자는 총계에 넣지 않는다.
+- 외부 집계가 있으면 `BO_STATUS_FILE`, 프로젝트의 `.brain-off/sessions/<세션 ID>.json` 또는 `.brain-off/status.json`을 읽는다. 세션 디렉터리가 있으면 해당 세션 파일만 사용한다. 예시는 `{"active_workers":2,"total":12,"failed":1,"working":3,"reviewing":2,"waiting":1,"completed":5,"cancelled":0}`이다. 작성자는 64 KiB 이하의 JSON을 원자적으로 교체한다. `active_workers`가 없으면 `Worker --`로 표시한다. 선택 필드 `as_of`, `valid_until`은 Unix 초다.
+- PC 부하는 작업 수나 병렬 상한이 없어도 표시한다. 유효한 §13 호스트 표본을 우선 사용한다. 외부 집계의 `metrics`에는 `scope="host"`, Unix 초 단위의 `sampled_at`과 `expires_at`, `cpu_percent`, `mem_percent`를 넣는다. `running_agents`와 `effective_limit`이 모두 있을 때만 병렬 수를 덧붙인다.
+
+### PC 전체 CPU·메모리
+
+상태줄을 사용하는 동안 `host_metrics.py`가 약 2초 간격으로 새 표본을 발행한다. 같은 사용자와 실행 환경의 터미널은 `~/.cache/effort-router/load/`의 표본 하나를 공유한다. 마지막 요청에서 15초가 지나면 수집기가 종료되고 다음 요청에 다시 시작한다. 첫 측정 전이나 유효 기간 7초를 넘긴 경우 `CPU --  MEM --`으로 표시한다. `BO_HOST_METRICS=0`은 자동 수집만 끈다. 이 표시는 병렬 실행을 승인하지 않는다.
+
+| 환경 | CPU와 메모리 측정 방법 |
+|---|---|
+| Windows | `GetSystemTimes`의 전체·유휴 시간 차이와 `GlobalMemoryStatusEx`의 전체·가용 물리 메모리를 사용한다. 프로세서 그룹이 여러 개면 CPU는 PDH의 `Processor Information(_Total)`에서 구한다. |
+| WSL | Windows 연동으로 PowerShell 프로세스 하나를 재사용해 같은 Windows API를 호출한다. 연동이 꺼졌거나 Windows 표본이 없으면 호스트 수치는 미확인으로 남긴다. |
+| macOS | Mach의 CPU tick 차이를 사용하고 물리 메모리에서 free·inactive 페이지를 뺀 비율을 표시한다. 메모리 압력 지표나 활동 모니터의 사용 메모리와 다를 수 있다. |
+| Linux | `/proc/stat`과 `/proc/meminfo`의 `MemAvailable`을 사용한다. |
+
+```text
+Worker 2  |  과업 12  실패 1  작업 3  검수 2  대기 1  완료 5  |  CPU 76%  MEM 68%
+```
+
 ## 대시보드
 
 터미널 없이 브라우저에서 과업 상태를 본다.
@@ -69,6 +108,7 @@ python3 scripts/dashboard_autostart.py --workspace /mnt/d/DEV/acc0mplish   # 이
 
 최근 주요 변경은 아래와 같다. 전체 기록은 [CHANGELOG.md](CHANGELOG.md)에서 확인할 수 있다.
 
+- **r68** (2026-12-14) — Pi·OMP·Claude Code·Codex CLI·Agy에 작업 묶음별 [감독 상태줄](#터미널-감독-상태줄)을 추가했다.
 - **r67** (2026-12-14) — 로컬 라우팅과 증거 검증을 기본으로 적용하고 일반 과업의 별도 최종 리뷰를 XL로 한정했다. 관리 런처로 실행한 작업자는 10분마다 자동 보고하며 대시보드에서 진행 상황과 미처리 경보를 확인할 수 있다.
 - **r66** (2026-12-13) — 병렬 요금제 게이트: `scripts/parallel_gate.py`(요금제 선언 `~/.effort-router/plans.json` ∧ 명시 병렬 지시 ∧ 허가 기록 → 병렬, 그 외 직렬) + Claude Code 스폰 훅 `parallel_spawn_hook.py`(PreToolUse `Agent|Task` — 허가 없는 동시 2번째 스폰 거부, fail-closed)
 - **r60** (2026-11-18) — 경로 claim: `tree_gate.py path-claim|path-release|path-check|path-status` — 병렬 워크트리의 같은 경로 동시 쓰기를 배정 단계(전역 lock·상하위 겹침 거부)와 커밋 단계(`--staged`·opt-in pre-commit)에서 차단, 공용 문서는 메인 단일 writer

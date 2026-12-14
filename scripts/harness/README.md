@@ -75,3 +75,28 @@ without usage evidence. `learning extract/evaluate/approve/rollback` is offline
 and deterministic. Candidates must pass replay and receive explicit approval
 before a bounded rule affects runtime routing; rollback restores the previous
 approved rule file.
+
+## Resume a task
+
+From the project root, run `python3 scripts/run_harness.py next my-task`.
+This read-only command uses the existing task ledger, Git snapshot, worker
+receipts and stage evidence. It neither starts workers nor runs checks.
+Exit 0 means the query succeeded. Use the JSON `action` to decide what to do.
+`recorded_status` describes the saved run and can be older than the checkout.
+
+- Resolve `resolve_scope` or `check_workers` first. Inspect the named paths,
+  alert IDs and registration issues before proceeding.
+- For `plan`, `adversarial_review` or `independent_review`, provide the required
+  evidence with `attest-stage`. For `implement` or `inspect_changes`, use
+  `before-edit` or `changed`, respectively.
+- For `resolve_checks`, inspect `checks_to_resolve` before retrying finish.
+  For `compare_wording`, perform the comparison before using `after_comparison`.
+  For `verify`, the suggested finish command includes any required test flag.
+  Command arrays start with a script name relative to the harness scripts directory.
+- Only `done` indicates a verified finish matching the current HEAD, task
+  fingerprint and evidence. A changed HEAD during verification invalidates the
+  run. Older finish records without HEAD require a fresh finish, and older review
+  attestations without HEAD require renewed review. Plans remain baseline-bound.
+
+Design reference: [TODO Flow v2.0.1 next-action evaluator](https://github.com/JakeB-5/todo-flow/blob/v2.0.1/src/todo_flow/state_machine.py)
+by JakeB-5 (MIT). The actions here follow Effort Router's own completion rules.

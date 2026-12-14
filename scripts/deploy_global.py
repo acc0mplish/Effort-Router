@@ -74,6 +74,7 @@ _SCRIPT_MIRROR_FILES = (
     'harness/observability.py', 'harness/profiles.py', 'harness/README.md',
     'router/__init__.py', 'router/policy.py', 'learning/__init__.py', 'learning/engine.py',
     'fixtures/policy-baseline.json',
+    'host_metrics.py', 'test_host_metrics.py', 'statusline.py', 'install_statusline.py', 'test_statusline.py',
     'dashboard_projects.py', 'dashboard_server.py', 'test_dashboard_route.mjs',
 )
 MIRROR_MANIFEST = (

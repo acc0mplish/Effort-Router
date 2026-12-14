@@ -74,7 +74,7 @@ def _trusted_task(task):
         inbox = run / "worker-supervision"
         if run.is_symlink() or inbox.is_symlink():
             return False
-        for name in ("reports.jsonl", "events.jsonl", "acks.jsonl"):
+        for name in ("reports.jsonl", "events.jsonl", "acks.jsonl", "tests.jsonl"):
             path = inbox / name
             if path.is_symlink() or (path.exists() and not path.is_file()):
                 return False
@@ -82,12 +82,18 @@ def _trusted_task(task):
 
 
 def worker_stats(root: Path) -> tuple[list, list]:
+    return _worker_stats(root)
+
+
+def _worker_stats(root: Path, selected: str | None = None) -> tuple[list, list]:
     """Only project operational fields. Never return prompts, logs or raw receipts."""
     from datetime import datetime, timezone
     from worker_supervision import check_task
     workers, issues = [], []
     now = datetime.now(timezone.utc)
     for task in sorted(root.iterdir()):
+        if selected and task.name != selected:
+            continue
         try:
             if not task.is_dir():
                 continue
@@ -109,6 +115,21 @@ def worker_stats(root: Path) -> tuple[list, list]:
                 terminal = last.get("kind") == "final"
                 end = seen if terminal else now
                 checks = events[-1] if events else {}
+                # Test receipts arrive between the 10-minute supervisor checks.
+                receipts = task / "codex-exec" / key / "worker-supervision/tests.jsonl"
+                if not terminal and receipts.is_file():
+                    streak, passed, failed = {}, 0, 0
+                    for line in receipts.read_text(encoding="utf-8").splitlines():
+                        receipt = json.loads(line)
+                        command = receipt["command_id"]
+                        if receipt["exit"] == 0:
+                            passed += 1
+                            streak[command] = 0
+                        else:
+                            failed += 1
+                            streak[command] = streak.get(command, 0) + 1
+                    checks = dict(checks, test_passed=passed, test_failed=failed,
+                                  repeat_failures=max(streak.values(), default=0))
                 ids = set(item["pending_alert_ids"])
                 pending = [{"id": e["event_id"], "flags": e["flags"]} for e in events
                            if e.get("event_id") in ids]
@@ -133,3 +154,84 @@ def worker_stats(root: Path) -> tuple[list, list]:
     workers.sort(key=lambda w: w["last_report"], reverse=True)
     workers.sort(key=lambda w: (not bool(w["alerts"] or w["issues"]), w["status"] != "active"))
     return workers, issues
+
+
+# The footer reads one bounded summary. Only task event writers touch the index.
+def _session():
+    import os
+    return (os.getenv("BO_SESSION") or os.getenv("CODEX_THREAD_ID")
+            or os.getenv("CLAUDE_CODE_SESSION_ID") or "")
+
+
+def _batch_dir(root, session):
+    import hashlib
+    import os
+    scope = [str(root.resolve()), session, os.getenv("BO_BATCH", "")]
+    key = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
+    return Path.home() / ".cache/effort-router/status" / key
+
+
+def _current_batch(root, session):
+    import os
+    import time
+    path = _batch_dir(root, session) / "summary.json"
+    if not path.exists() and not os.getenv("BO_BATCH"):
+        return dict(active_workers=0, total=0, failed=0, working=0, reviewing=0, waiting=0, completed=0)
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 4096:
+        raise ValueError("unavailable session")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    if result.get("valid_until") and time.time() > result["valid_until"]:
+        result["freshness"] = "stale"
+    return result
+
+
+def _atomic_json(path, data):
+    import os
+    import tempfile
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as out:
+        json.dump(data, out, separators=(",", ":"))
+    try:
+        os.replace(out.name, path)
+    finally:
+        Path(out.name).unlink(missing_ok=True)
+
+
+def _publish(task, phase, *, start=False, deadline=None, active_workers=None):
+    """One entry per logical task, even for multiple workers or retries."""
+    import os
+    import time
+    from .state import _locked
+    try:
+        if task.parent.name != "task-id" or task.parent.parent.name != "docs":
+            return
+        root = task.parents[2]
+        folder = _batch_dir(root, _session())
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        target = folder / "tasks.json"
+        with _locked(folder / "writer.lock", timeout=0.15):
+            old = json.loads(target.read_text()) if target.exists() else {}
+            items = old.get("items", {})
+            if not os.getenv("BO_BATCH") and items and task.name not in items:
+                if not start:
+                    return
+                items = {}
+            if phase in ("working", "reviewing") and not deadline and task.name in items:
+                deadline = items[task.name][1]
+            workers = {key: value for key, value in old.get("workers", {}).items() if key in items}
+            if active_workers is not None:
+                workers[task.name] = active_workers
+            elif start or phase == "completed":
+                workers[task.name] = 0
+            items[task.name] = [phase, deadline]
+            revision = old.get("revision", 0) + 1
+            counts = dict.fromkeys(("failed", "working", "reviewing", "waiting", "completed", "cancelled"), 0)
+            for item, _ in items.values():
+                counts[item] += 1
+            expires = min((end for _, end in items.values() if end), default=None)
+            _atomic_json(target, dict(items=items, workers=workers, revision=revision))
+            _atomic_json(folder / "summary.json", dict(counts, total=len(items), revision=revision,
+                                                      active_workers=sum(workers.values()) if len(workers) == len(items) else None,
+                                                      as_of=time.time(), valid_until=expires))
+    except (OSError, TypeError, ValueError, KeyError, RuntimeError, AttributeError):
+        # UI failures must never change task execution or verification.
+        return

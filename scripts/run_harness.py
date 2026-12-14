@@ -147,11 +147,18 @@ def _requirements(paths: list[str], route: dict, previous: list[str] | None = No
     if route["decisions"]["independent_review"]: values.append("independent_review")
     return list(dict.fromkeys((previous or []) + values))
 
-def _valid_stages(state: dict, current_fingerprint: str) -> list[str]:
+def _head():
+    return git(ROOT, "rev-parse", "--verify", "HEAD").strip()
+
+def _valid_stages(state: dict, current_fingerprint: str, head=None) -> list[str]:
     valid = []
     for stage, item in state.get("stage_attestations", {}).items():
+        if stage != "plan":
+            head = head or _head()
+            if item.get("head") != head:
+                continue
         expected = state.get("initial_fingerprint") if stage == "plan" else current_fingerprint
-        if (item.get("run_id") == state.get("run_id") and item.get("fingerprint") == expected
+        if (item.get("attestation_id") and item.get("run_id") == state.get("run_id") and item.get("fingerprint") == expected
                 and isinstance(item.get("evidence_ref"), str) and item["evidence_ref"].strip()):
             try:
                 if _evidence_digest(item["evidence_ref"]) == item.get("evidence_sha256"):
@@ -267,6 +274,8 @@ def start(args) -> int:
                          "completed_stages": [], "stage_attestations": {}, "evidence": {}, "base_changes": initial},
                          start_event={"tier": route["tier"], "risk": route["risk"],
                                       "scope": actual["status"]})
+    from harness.observability import _publish
+    _publish(store.path.parent, "waiting" if args.workers else "working", start=True)
     _print({"status": "started", "task_id": task_id, "run_id": run_id,
             "tier": route["tier"], "route": route, "intake": intake, "scope": actual,
             "requirements": requirements,
@@ -337,6 +346,11 @@ def inspect(args, event: str) -> int:
         state = store.append_event(_event_id(), "failure", {"code": "risk_floor_missed",
                                     "step": "changed_scope_reassessment", "signal": signal,
                                     "attempt_id": _event_id()})
+    from harness.observability import _publish
+    if scope["outside"]:
+        _publish(store.path.parent, "failed")
+    elif event == "before-edit" and not state.get("expected_workers"):
+        _publish(store.path.parent, "working")
     _print({"status": "scope_violation" if scope["outside"] else "updated", "scope": scope,
             "tier": route["tier"], "risk": route["risk"], "impact": impact,
             "contracts": contracts, "tests": tests, "mandatory_stages": state.get("mandatory_stages", [])})
@@ -345,6 +359,18 @@ def inspect(args, event: str) -> int:
     return 1 if scope["outside"] or ("S", "M", "L", "XL").index(route["tier"]) > ("S", "M", "L", "XL").index(prior_tier) or (event == "before-edit" and plan_missing) else 0
 
 def finish(args) -> int:
+    from harness.observability import _publish
+    task = ROOT / "docs/task-id" / args.task_id
+    code = None
+    try:
+        code = _finish(args)
+        return code
+    finally:
+        if (task / "state.json").is_file():
+            _publish(task, "completed" if code == 0 else "failed")
+
+
+def _finish(args):
     import worker_supervision
     from harness.impact import analyze
     from harness.contracts import check_contracts
@@ -359,6 +385,7 @@ def finish(args) -> int:
         _print({"status": "supervision_review_required", "reason": "worker_supervision_incomplete",
                 "supervision": supervision, "task_id": args.task_id})
         return 1
+    head = _head()
     paths = _task_changes(args.task_id, state["base_commit"], state.get("initial_snapshot", {}))
     diff_text, changed_lines = _diff_facts(paths, state["base_commit"]) if paths else ("", 0)
     route = _policy_route(state.get("policy", "legacy"), state.get("request", ""), paths, size=state.get("requested_tier", "S"),
@@ -436,12 +463,14 @@ def finish(args) -> int:
             raise ValueError("stage evidence reference cannot be empty")
         evidence_sha256 = _evidence_digest(evidence_ref)
         expected_fp = state.get("initial_fingerprint") if stage == "plan" else current
-        attestations[stage] = {"run_id": state["run_id"], "fingerprint": expected_fp,
+        attestations[stage] = {"run_id": state["run_id"], "head": head, "fingerprint": expected_fp,
                                "evidence_ref": evidence_ref, "evidence_sha256": evidence_sha256,
                                "attestation_id": _event_id(),
                                "method": "main-session evidence reference"}
         completed.append(stage)
     if args.run_tests and selection["commands"]:
+        from harness.observability import _publish
+        _publish(store.path.parent, "reviewing")
         command_evidence = []
         test_env = os.environ.copy()
         test_env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -504,13 +533,12 @@ def finish(args) -> int:
                                           "method": "main-session direct comparison"}
     post_paths = _task_changes(args.task_id, state["base_commit"], state.get("initial_snapshot", {}))
     final_fingerprint = snapshot(ROOT, post_paths)["fingerprint"]
-    stale_after_verify = post_paths != paths or final_fingerprint != current
+    final_head = _head()
+    stale_after_verify = head != final_head or post_paths != paths or final_fingerprint != current
     if stale_after_verify:
         for item in evidence.values():
             item["status"] = "STALE"
         current = final_fingerprint
-        state = store.append_event(_event_id(), "failure", {"code": "verification_stale",
-                                    "step": "evidence_gate", "attempt_id": _event_id()})
         state = store.append_event(_event_id(), "failure", {"code": "verification_stale",
                                     "step": "evidence_gate", "attempt_id": _event_id()})
     paths = post_paths
@@ -518,7 +546,7 @@ def finish(args) -> int:
     # Required stages are attested only by an explicit main-session declaration.
     staged_state = dict(state)
     staged_state["stage_attestations"] = attestations
-    valid_stages = _valid_stages(staged_state, current)
+    valid_stages = _valid_stages(staged_state, current, final_head)
     for stage in state.get("mandatory_stages", []):
         attestation = attestations.get(stage)
         valid = stage in valid_stages and bool(attestation.get("attestation_id"))
@@ -545,7 +573,7 @@ def finish(args) -> int:
                           "last_scope": scope, "impact": impact, "contracts": contracts,
                           "test_selection": selection, "evidence": evidence,
                           "completed_stages": valid_stages, "stage_attestations": attestations}, expected_generation=state["generation"])
-    final = store.append_event(_event_id(), "finish", {"status": result["status"],
+    final = store.append_event(_event_id(), "finish", {"status": result["status"], "head": head,
                                                         "evidence": evidence,
                                                         "change_fingerprint": current})
     _print({**result, "task_id": args.task_id, "tier": state["tier"], "scope": scope,
@@ -556,6 +584,24 @@ def finish(args) -> int:
                       "cost_usd": None, "cost_status": "unknown_without_usage_evidence"},
             "generation": final["generation"]})
     return 0 if result["status"] == "verified" else 1
+
+def _next_action(task_id):
+    """Project a fresh recommendation without updating the task or launching work."""
+    import worker_supervision
+    from harness.evidence import _recommend
+    store = _store(task_id)
+    state = store.load()
+    if not state.get("base_commit"):
+        raise HarnessError("missing harness baseline")
+    head = _head()
+    paths = _task_changes(task_id, state["base_commit"], state.get("initial_snapshot", {}))
+    current = snapshot(ROOT, paths)["fingerprint"]
+    scope = check_scope(state["allowed_paths"], paths, ROOT)
+    supervision = worker_supervision.check_task(store.path.parent)
+    stages = _valid_stages(state, current, head)
+    if store.load()["generation"] != state["generation"] or _head() != head:
+        raise HarnessError("task or HEAD changed during inspection, retry next")
+    return _recommend(state, head, current, scope, supervision, stages)
 
 def learning_command(args) -> int:
     from learning.engine import (extract as extract_candidates, evaluate_candidate,
@@ -581,11 +627,12 @@ def attest_stage(args) -> int:
     if not args.evidence_ref.strip():
         raise ValueError("evidence reference cannot be empty")
     evidence_sha256 = _evidence_digest(args.evidence_ref)
+    head = _head()
     paths = _task_changes(args.task_id, state["base_commit"], state.get("initial_snapshot", {}))
     current = snapshot(ROOT, paths)["fingerprint"]
     fingerprint = state.get("initial_fingerprint") if args.stage == "plan" else current
     attestations = dict(state.get("stage_attestations", {}))
-    attestations[args.stage] = {"run_id": state["run_id"], "fingerprint": fingerprint,
+    attestations[args.stage] = {"run_id": state["run_id"], "head": head, "fingerprint": fingerprint,
                                 "evidence_ref": args.evidence_ref,
                                 "evidence_sha256": evidence_sha256,
                                 "attestation_id": _event_id(), "method": "main-session evidence reference"}
@@ -637,6 +684,7 @@ def main(argv=None) -> int:
     attest = sub.add_parser("attest-stage", help="attach a stage evidence reference to the current run")
     attest.add_argument("task_id"); attest.add_argument("stage")
     attest.add_argument("evidence_ref", help="stable local reference, such as a plan document path")
+    sub.add_parser("next", help="read current evidence and suggest the next action").add_argument("task_id")
     stats_p = sub.add_parser("stats", help="read-only aggregate harness dashboard statistics")
     learn = sub.add_parser("learning", help="offline deterministic failure-ledger rule tools")
     learn_sub = learn.add_subparsers(dest="learning_command", required=True)
@@ -651,6 +699,9 @@ def main(argv=None) -> int:
         if args.command == "before-edit": return inspect(args, "before-edit")
         if args.command == "changed": return inspect(args, "changed")
         if args.command == "attest-stage": return attest_stage(args)
+        if args.command == "next":
+            _print(_next_action(args.task_id))
+            return 0
         if args.command == "stats":
             from harness.observability import dashboard_stats
             _print(dashboard_stats(ROOT / "docs" / "task-id")); return 0
