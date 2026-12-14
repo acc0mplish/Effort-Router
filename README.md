@@ -200,7 +200,7 @@ cp platforms/gemini-rules/effort-router.md ~/.gemini/config/rules/
 
 - **메인 기본 세션 · 감시(`ops-supervisor`)**: `gemini-4-argon-medium` (`Gemini 4 Argon (Medium)`, `model: inherit`)
 - **루틴·일반 구현(`coder-medium`, `implement-med`)**: `gemini-4-hydrogen-high` (`Gemini 4 Hydrogen (High)`, `model: pro`)
-- **XL 임계경로·코어 구현(`implement-xhigh`, `core-xhigh`) · S/M 간이 리뷰(`review-pr-high`)**: `gemini-4-argon-high` (`Gemini 4 Argon (High)`, `model: pro`)
+- **XL 임계경로·코어 구현(`implement-xhigh`, `core-xhigh`) · 호환용 간이 리뷰(`review-pr-high`)**: `gemini-4-argon-high` (`Gemini 4 Argon (High)`, `model: pro`)
 - **계획·적대검토·심층 리뷰·보안감사(`plan-*`, `review-pr-xhigh`, `security-audit`)**: `gemini-4-carbon-high` (`Gemini 4 Carbon (High)`, `model: pro`)
 - Antigravity `agents/*.md` 로더는 `model:` 필드에 `inherit | pro | flash | flash_lite` 4종 티어만 허용하므로, 고위험 판정·2회 실패 진단 등에서 역할별 목표 슬러그(`gemini-4-hydrogen-high` / `gemini-4-argon-high` / `gemini-4-carbon-high`) 물리적 핀 고정이 필요할 때는 `agy -p --model <슬러그>` 또는 `swarm(action="add", model="<슬러그>")`를 사용한다.
 
@@ -327,13 +327,13 @@ python3 scripts/dashboard_server.py --port 0   # OS 할당 포트 — stdout REA
 | ③ ChatGPT·Codex | `gpt-6.2-sol / low` | 메인 세션 전용 — ChatGPT Work 간이 판정 |
 | ① Claude Code | `haiku-5.5 / high` | 코드 구현 전용 (`coder-medium`·`implement-med`) |
 | ① Claude Code | `sonnet / high` | 임계경로 구현·코어 (`implement-xhigh`·`core-xhigh`·`ops-supervisor`) |
-| ① Claude Code | `opus-5.5 / high` | 계획·검토·보안 (`plan-*`·`review-pr-*`·`security-audit`) |
+| ① Claude Code | `opus-5.5 / high` | 계획·검토·보안 (`plan-*`·`review-pr-xhigh`·`security-audit`) |
 | ② Claude Code + GLM · ④ ZCode | `glm-5.3-flash / max` | 반복 구현 (`coder-medium`·`implement-med`) |
 | ② Claude Code + GLM · ④ ZCode | `glm-5.4 / max` | 임계경로·코어 구현, 최고 판정·보안 |
-| ② Claude Code + GLM · ④ ZCode | `glm-5.4 / high` | 일반 계획·S/M 리뷰 |
+| ② Claude Code + GLM · ④ ZCode | `glm-5.4 / high` | 일반 계획·호환용 리뷰 |
 | ⑤ Gemini·Antigravity | `gemini-4-argon-medium (inherit)` | 메인 기본 세션 · 감시 (`ops-supervisor`) |
 | ⑤ Gemini·Antigravity | `gemini-4-hydrogen-high (pro)` | 루틴·일반 구현 (`coder-medium`·`implement-med`) |
-| ⑤ Gemini·Antigravity | `gemini-4-argon-high (pro)` | XL 임계경로·코어 구현 (`implement-xhigh`·`core-xhigh`) · S/M 간이 리뷰 (`review-pr-high`) |
+| ⑤ Gemini·Antigravity | `gemini-4-argon-high (pro)` | XL 임계경로·코어 구현 (`implement-xhigh`·`core-xhigh`) · 호환용 간이 리뷰 (`review-pr-high`) |
 | ⑤ Gemini·Antigravity | `gemini-4-carbon-high (pro)` | 계획·적대검토·심층 리뷰·보안감사 (`plan-*`·`review-pr-xhigh`·`security-audit`) |
 
 `python3 scripts/configure_codex_plan.py --apply`는 Codex 역할 매핑을 백업과 함께 적용한다. 상세 설정과 검증은 [Codex adapter](platforms/codex.md)를 따른다. Gemini / Antigravity 전역 설치 검증(`python3 scripts/verify_gemini_install.py --require-agy`)과 상세 설정은 [Gemini adapter](platforms/gemini.md)를 따른다. 역할별 GLM 조합 표는 [GLM adapter](platforms/glm.md).

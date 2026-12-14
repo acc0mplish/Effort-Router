@@ -12,7 +12,7 @@ trigger: always_on
 |---|---|---|---|
 | **메인 기본 세션 · 감시(Ops)** | `gemini-4-argon-medium` (`Gemini 4 Argon (Medium)`) | 메인 기본 세션 · `ops-supervisor` | `inherit` (메인 상속) |
 | **루틴·일반 구현** | `gemini-4-hydrogen-high` (`Gemini 4 Hydrogen (High)`) | `coder-medium` · `implement-med` | `pro` |
-| **XL 임계경로·코어 구현 · S/M 간이 리뷰** | `gemini-4-argon-high` (`Gemini 4 Argon (High)`) | `implement-xhigh` · `core-xhigh` · `review-pr-high` | `pro` |
+| **XL 임계경로·코어 구현 · 호환용 간이 리뷰** | `gemini-4-argon-high` (`Gemini 4 Argon (High)`) | `implement-xhigh` · `core-xhigh` · `review-pr-high` | `pro` |
 | **계획·적대검토·심층 리뷰·보안감사** | `gemini-4-carbon-high` (`Gemini 4 Carbon (High)`) | `plan-high` · `plan-xhigh` · `plan-adversary-xhigh` · `review-pr-xhigh` · `security-audit` | `pro` |
 
 - 전역 CLI 기본값은 `~/.gemini/antigravity-cli/settings.json`의 `"model": "gemini-4-argon-medium"`다.

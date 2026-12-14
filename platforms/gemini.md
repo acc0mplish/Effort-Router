@@ -47,7 +47,7 @@ cp platforms/gemini-rules/effort-router.md ~/.gemini/config/rules/
 | `review-pr-xhigh` | `gemini-4-carbon-high` (`Gemini 4 Carbon (High)`) | `pro` | 읽기 전용 (`edit_file`·`write_file` 제외) |
 | `security-audit` | `gemini-4-carbon-high` (`Gemini 4 Carbon (High)`) | `pro` | 읽기 전용 (`edit_file`·`write_file` 제외) |
 
-메인 기본 세션과 감시 작업(`ops-supervisor`)은 `gemini-4-argon-medium`(`inherit`)을 기본으로 사용하고, 루틴·일반 구현(`coder-medium`·`implement-med`)은 `gemini-4-hydrogen-high`(`pro`), XL 임계경로·코어 구현(`implement-xhigh`·`core-xhigh`)과 S/M 간이 리뷰(`review-pr-high`)는 `gemini-4-argon-high`(`pro`), 계획·적대적 검토·심층 리뷰·보안감사(`plan-*`·`review-pr-xhigh`·`security-audit`)는 `gemini-4-carbon-high`(`pro`)를 사용한다. 동일 접근 2회 실패 시 `gemini-4-carbon-high`로 원인을 진단한 뒤 루틴 구현은 `gemini-4-hydrogen-high`, 임계·코어 구현은 `gemini-4-argon-high`로 진행한다. 커스텀 서브에이전트 파일의 존재 자체는 자동 스폰 권한을 뜻하지 않으며 `SKILL.md` §2·§3 게이트를 따른다.
+메인 기본 세션과 감시 작업(`ops-supervisor`)은 `gemini-4-argon-medium`(`inherit`)을 기본으로 사용하고, 루틴·일반 구현(`coder-medium`·`implement-med`)은 `gemini-4-hydrogen-high`(`pro`), XL 임계경로·코어 구현(`implement-xhigh`·`core-xhigh`)과 호환용 간이 리뷰(`review-pr-high`)는 `gemini-4-argon-high`(`pro`), 계획·적대적 검토·심층 리뷰·보안감사(`plan-*`·`review-pr-xhigh`·`security-audit`)는 `gemini-4-carbon-high`(`pro`)를 사용한다. 동일 접근 2회 실패 시 `gemini-4-carbon-high`로 원인을 진단한 뒤 루틴 구현은 `gemini-4-hydrogen-high`, 임계·코어 구현은 `gemini-4-argon-high`로 진행한다. 커스텀 서브에이전트 파일의 존재 자체는 자동 스폰 권한을 뜻하지 않으며 `SKILL.md` §2·§3 게이트를 따른다.
 
 ## 전역 규칙 및 설치 검증
 

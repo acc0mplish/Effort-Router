@@ -42,7 +42,7 @@ Confirmed model slug: `devin/swe-2.1` (effort as suffix `:low|:high|:max`; `devi
 | implement-xhigh, core-xhigh | critical path / core | devin/swe-2.1 | max | no |
 | plan-high, plan-xhigh | planning | devin/swe-2.1 | high | yes (planning writes docs only) |
 | plan-adversary-xhigh | adversarial plan review | devin/swe-2.1 | high | yes |
-| review-pr-high | S/M light review | devin/swe-2.1 | low | yes |
+| review-pr-high | light review (compatibility only) | devin/swe-2.1 | low | yes |
 | review-pr-xhigh, security-audit | deep review / security | devin/swe-2.1 | high | yes |
 | ops-supervisor | monitoring | devin/swe-2.1 | high | no |
 

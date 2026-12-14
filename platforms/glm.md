@@ -23,8 +23,8 @@
 | `plan-high` | `glm-5.4 / high` | 계획(M/L) |
 | `plan-xhigh` | `glm-5.4 / high` | 계획(XL) — 심층 동시 상한 1 |
 | `plan-adversary-xhigh` | `glm-5.4 / max` | 적대 검토 — 판정 |
-| `review-pr-high` | `glm-5.4 / high` | S/M 리뷰 |
-| `review-pr-xhigh` | `glm-5.4 / max` | L/XL 리뷰 |
+| `review-pr-high` | `glm-5.4 / high` | 호환용 리뷰 |
+| `review-pr-xhigh` | `glm-5.4 / max` | XL 리뷰 |
 | `security-audit` | `glm-5.4 / max` | 보안 판정 |
 
 `/ max`·`/ high`와 심층 동시 상한 1은 5.3 세대 실측·확정값의 이식이다 — GLM-5.4는 미실측(r63).
