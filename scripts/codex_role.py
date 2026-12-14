@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import math
 import json
 import os
 import secrets
@@ -27,6 +28,8 @@ import time
 import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
+
+import worker_supervision
 
 import configure_codex_plan
 from worktree_gate_lib import wt_path
@@ -466,11 +469,22 @@ def _exec_result(role: str, run_dir: Path, code: int, reason: str, flags: list[s
 def _run_codex(argv: list[str], workdir: Path, run_dir: Path, prompt: bytes,
                timeout: float | None, role: str) -> tuple[int | None, bool]:
     state: dict = {'proc': None, 'pgid': None}
+    try:
+        interval = float(os.environ.get('EFFORT_ROUTER_WORKER_REPORT_INTERVAL', '600'))
+    except ValueError as err:
+        raise Refuse('worker_report_interval_invalid', str(err)) from err
+    if not math.isfinite(interval) or interval <= 0:
+        raise Refuse('worker_report_interval_invalid', str(interval))
+    interval = min(interval, 600.0)
+    monitor = None
+    worker_supervision.worker_registry.register(run_dir, role, interval, worker_supervision._append)
 
     def on_signal(signum, frame):
         proc, pgid = state['proc'], state['pgid']
         _kill_group(proc, pgid)
         rc = proc.returncode if proc is not None else None
+        if monitor is not None:
+            monitor.finish('interrupted')
         payload = _exec_result(role, run_dir, 1, 'wrapper_interrupted', [f'signal:{signum}'],
                                rc, False, None)
         _write_json(run_dir / 'result.json', payload)
@@ -488,12 +502,22 @@ def _run_codex(argv: list[str], workdir: Path, run_dir: Path, prompt: bytes,
         with open(run_dir / 'stdout.log', 'wb') as out, open(run_dir / 'stderr.log', 'wb') as err:
             try:
                 proc = subprocess.Popen(argv, cwd=str(workdir), stdin=subprocess.PIPE,
-                                        stdout=out, stderr=err, **kwargs)
+                                        stdout=out, stderr=err, env=worker_supervision.worker_env(run_dir), **kwargs)
             except OSError as oserr:
+                monitor = worker_supervision.RunMonitor(
+                    run_dir / 'worker-supervision', workdir, role, None,
+                    alive=lambda: False, interval=interval, reporter_enabled=False,
+                )
+                monitor.finish('spawn_failed')
                 raise Refuse('codex_spawn_failed', str(oserr)) from oserr
             pgid = proc.pid if os.name != 'nt' else None
             state.update(proc=proc, pgid=pgid)
             _write_json(run_dir / 'codex.pid', {'pid': proc.pid, 'pgid': pgid})
+            monitor = worker_supervision.RunMonitor(
+                run_dir / 'worker-supervision', workdir, role, proc.pid,
+                alive=lambda: state['proc'] is not None and state['proc'].poll() is None,
+                interval=interval,
+            )
             try:
                 proc.communicate(input=prompt, timeout=timeout)
             except subprocess.TimeoutExpired:
@@ -502,7 +526,12 @@ def _run_codex(argv: list[str], workdir: Path, run_dir: Path, prompt: bytes,
                 proc.communicate()
         if not timed_out and os.name != 'nt':
             _kill_group(proc, pgid)  # 정상 종료 후 남은 손자 프로세스 정리
+        monitor.finish('timed_out' if timed_out else ('completed' if proc.returncode == 0 else 'failed'))
     finally:
+        if monitor is not None and not monitor._terminal:
+            monitor.finish('failed')
+        if monitor is None and state['proc'] is not None and state['proc'].poll() is None:
+            _kill_group(state['proc'], state['pgid'])
         _restore_handlers(saved)
     return proc.returncode, timed_out
 
@@ -592,6 +621,15 @@ def _exec_after_claim(role: str, workdir: Path, task_dir: Path, run_dir: Path, a
     if code == 1:
         flags = [*flags, 'git_status_check_required']
     payload = _exec_result(role, run_dir, code, reason, flags, rc, timed_out, changed)
+    worker_outcome = {'status': 'timed_out' if timed_out else ('completed' if rc == 0 else 'failed'),
+                      'returncode': rc}
+    supervision = worker_supervision.check_run(run_dir)
+    if code == 0 and not supervision['ok']:
+        code, reason = 1, 'supervision_review_required'
+        flags = [*flags, 'supervision_review_required']
+        payload = _exec_result(role, run_dir, code, reason, flags, rc, timed_out, changed)
+    payload['worker_outcome'] = worker_outcome
+    payload['supervision'] = supervision
     _write_json(run_dir / 'result.json', payload)
     return payload
 

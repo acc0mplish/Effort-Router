@@ -147,7 +147,16 @@ def main(argv: list[str] | None = None) -> int:
 
     skill_dir = config_root / "skills" / "effort-router"
     skill_md_exists = False
-    for rel in ("SKILL.md", "platforms/gemini.md", "scripts/intake_gate.py"):
+    for rel in ("SKILL.md", "README.md", "GATES.md", "platforms/gemini.md",
+                "scripts/intake_gate.py", "scripts/run_harness.py",
+                "scripts/harness/state.py", "scripts/router/policy.py",
+                "scripts/dashboard_server.py", "scripts/dashboard_projects.py",
+                "scripts/worker_supervision.py", "scripts/worker_registry.py",
+                "scripts/dashboard_assets/views/harness-stats.js",
+                "docs/plans/execution-layers.md",
+                "scripts/learning/engine.py", "references/intake-risk.md",
+                "references/special-gates.md", "references/routing-handoff.md",
+                "references/environment-output.md"):
         exists = check_file_exists(skill_dir / rel, failures)
         if rel == "SKILL.md":
             skill_md_exists = exists

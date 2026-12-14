@@ -8,27 +8,35 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import deploy_global
+
+
+def _install_mock_home(home: Path, *, retired_sentence: bool = False) -> None:
+    """Build an isolated Codex home from the same manifest as production deploys."""
+    skill = home / 'skills' / 'effort-router'
+    skill.mkdir(parents=True)
+    for relative in deploy_global.MIRROR_MANIFEST:
+        source = ROOT / relative
+        target = skill / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+    shutil.copytree(ROOT / 'platforms/codex-agents', home / 'agents')
+    (home / 'config.toml').write_text(
+        'model = "gpt-6-luna"\nmodel_reasoning_effort = "max"\n'
+        '[agents]\nenabled = true\n')
+    guidance = ('effort-router GPT-6-Luna GPT-6.2-Sol max 실패 기반 영구 예방 규칙 '
+                '과거 실패 1건 CLAUDE.md .cursorrules')
+    if retired_sentence:
+        guidance += '\nnative spawn/fan-out은 사용하지 않는다.'
+    (home / 'AGENTS.md').write_text(guidance)
 
 
 class CodexRoutingTests(unittest.TestCase):
     def test_current_install_and_stale_role_rejection(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
-            skill = home / 'skills' / 'effort-router'
-            (skill / 'agents').mkdir(parents=True)
-            (skill / 'platforms').mkdir()
-            shutil.copy(ROOT / 'SKILL.md', skill)
-            shutil.copy(ROOT / 'agents/openai.yaml', skill / 'agents')
-            shutil.copy(ROOT / 'platforms/codex.md', skill / 'platforms')
-            (skill / 'scripts').mkdir()
-            shutil.copy(ROOT / 'scripts/codex_role.py', skill / 'scripts')
-            shutil.copytree(ROOT / 'platforms/codex-agents', home / 'agents')
-            (home / 'config.toml').write_text(
-                'model = "gpt-6-luna"\nmodel_reasoning_effort = "max"\n'
-                '[agents]\nenabled = true\n')
-            (home / 'AGENTS.md').write_text(
-                'effort-router GPT-6-Luna GPT-6.2-Sol max 실패 기반 영구 예방 규칙 '
-                '과거 실패 1건 CLAUDE.md .cursorrules')
+            _install_mock_home(home)
 
             def verify():
                 return subprocess.run(
@@ -64,22 +72,7 @@ class CodexRoutingTests(unittest.TestCase):
     def test_retired_spawn_sentence_warns_without_failing(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
-            skill = home / 'skills' / 'effort-router'
-            (skill / 'agents').mkdir(parents=True)
-            (skill / 'platforms').mkdir()
-            (skill / 'scripts').mkdir()
-            shutil.copy(ROOT / 'SKILL.md', skill)
-            shutil.copy(ROOT / 'agents/openai.yaml', skill / 'agents')
-            shutil.copy(ROOT / 'platforms/codex.md', skill / 'platforms')
-            shutil.copy(ROOT / 'scripts/codex_role.py', skill / 'scripts')
-            shutil.copytree(ROOT / 'platforms/codex-agents', home / 'agents')
-            (home / 'config.toml').write_text(
-                'model = "gpt-6-luna"\nmodel_reasoning_effort = "max"\n'
-                '[agents]\nenabled = true\n')
-            (home / 'AGENTS.md').write_text(
-                'effort-router GPT-6-Luna GPT-6.2-Sol max 실패 기반 영구 예방 규칙 '
-                '과거 실패 1건 CLAUDE.md .cursorrules\n'
-                'native spawn/fan-out은 사용하지 않는다.')
+            _install_mock_home(home, retired_sentence=True)
             result = subprocess.run(
                 [sys.executable, str(ROOT / 'scripts/verify_global_install.py')],
                 env=dict(os.environ, CODEX_HOME=str(home)),

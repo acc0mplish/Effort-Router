@@ -43,8 +43,16 @@ def main() -> int:
     codex_home = Path(os.environ.get('CODEX_HOME', Path.home() / '.codex')).expanduser()
     failures: list[str] = []
     skill_dir = codex_home / 'skills' / 'effort-router'
-    for relative in ('SKILL.md', 'agents/openai.yaml', 'platforms/codex.md',
-                     'scripts/codex_role.py'):
+    for relative in ('SKILL.md', 'README.md', 'GATES.md', 'agents/openai.yaml',
+                     'platforms/codex.md', 'scripts/codex_role.py',
+                     'scripts/run_harness.py', 'scripts/harness/state.py',
+                     'scripts/router/policy.py', 'scripts/learning/engine.py',
+                     'scripts/dashboard_server.py', 'scripts/dashboard_projects.py',
+                'scripts/worker_supervision.py', 'scripts/worker_registry.py',
+                     'scripts/dashboard_assets/views/harness-stats.js',
+                     'docs/plans/execution-layers.md',
+                     'references/intake-risk.md', 'references/special-gates.md',
+                     'references/routing-handoff.md', 'references/environment-output.md'):
         if not (skill_dir / relative).is_file():
             failures.append(f'missing {skill_dir / relative}')
 

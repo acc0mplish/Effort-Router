@@ -42,6 +42,17 @@ def _build_fixture(base: Path) -> tuple[Path, Path, Path]:
     (gemini_home / "antigravity-cli").mkdir(parents=True)
 
     (skill_dir / "SKILL.md").write_text(VALID_SKILL_MD, encoding="utf-8")
+    for relative in ("README.md", "GATES.md", "references/intake-risk.md",
+                     "references/special-gates.md", "references/routing-handoff.md",
+                     "references/environment-output.md", "scripts/run_harness.py",
+                     "scripts/harness/state.py", "scripts/router/policy.py",
+                     "scripts/learning/engine.py", "scripts/dashboard_server.py", "scripts/dashboard_projects.py",
+                "scripts/worker_supervision.py", "scripts/worker_registry.py",
+                     "scripts/dashboard_assets/views/harness-stats.js",
+                     "docs/plans/execution-layers.md"):
+        target = skill_dir / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / relative, target)
     shutil.copy2(ROOT / "platforms" / "gemini.md", skill_dir / "platforms" / "gemini.md")
     shutil.copy2(ROOT / "scripts" / "intake_gate.py", skill_dir / "scripts" / "intake_gate.py")
     shutil.copy2(
@@ -84,6 +95,15 @@ def _run_verifier(
 
 
 class GeminiRoutingTests(unittest.TestCase):
+    def test_missing_harness_reference_fails_install_verification(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gemini_home, fake_home, bin_dir = _build_fixture(Path(tmp))
+            (gemini_home / "config/skills/effort-router/references/special-gates.md").unlink()
+            result = _run_verifier(gemini_home, fake_home, bin_dir)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("missing", result.stdout)
+            self.assertIn("references/special-gates.md", result.stdout)
+
     def test_valid_install_without_agy_skips_schema_check_honestly(self):
         with tempfile.TemporaryDirectory() as tmp:
             gemini_home, fake_home, bin_dir = _build_fixture(Path(tmp))

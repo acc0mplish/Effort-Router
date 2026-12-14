@@ -1,4 +1,5 @@
 'use strict';
+import { renderHarnessStats } from '/views/harness-stats.js';
 // r37 뷰2 — 실행 현황. 좌 Current work(phase ∈ implement/review/verify —
 // visual-target 기본안) + 우 디시전 레일(~370px, 크림 아코디언 — blocked 과업 +
 // gap claims 카드). 표시 전용 — textarea·제출 버튼 없음(상호작용 경계 8).
@@ -104,6 +105,10 @@ function decisionCard(card, expanded, actions) {
 // 카드 구조: blocked 과업(next 사유·claims 전체) + gap>0 비-blocked 과업
 // (gap claims 한정) — blocked 카드에 claims가 포함되므로 gap 카드 중복 제외.
 export function renderActivity(container, vm, actions) {
+  const open = new Set(Array.from(container.querySelectorAll('.worker-run[open]'), row => row.dataset.run));
+  const scroll = container.querySelector('.worker-list')?.scrollLeft || 0;
+  const stats = renderHarnessStats(vm.harnessStats);
+  stats.querySelectorAll('.worker-run').forEach(row => { row.open = open.has(row.dataset.run); });
   const grid = el('div', 'activity-grid');
   const left = el('div', 'work-pane');
   const leftHead = el('div', 'pane-head');
@@ -131,5 +136,7 @@ export function renderActivity(container, vm, actions) {
   });
   grid.appendChild(right);
 
-  container.replaceChildren(grid);
+  container.replaceChildren(stats, grid);
+  const list = stats.querySelector('.worker-list');
+  if (list) { list.scrollLeft = scroll; }
 }

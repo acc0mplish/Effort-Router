@@ -30,7 +30,7 @@ LEGACY_STATIC_ROUTES = {
     '/', '/app.js', '/style.css', '/tokens.css', '/markdown.js',
     '/views/list.js', '/views/activity.js', '/views/detail.js',
 }
-NEW_STATIC_ROUTES = {'/route.js', '/views/projects.js'}
+NEW_STATIC_ROUTES = {'/route.js', '/views/projects.js', '/views/harness-stats.js'}
 
 
 def spawn_and_ready():
@@ -88,7 +88,7 @@ class StaticRouteTests(unittest.TestCase):
         stop_process(cls._tmp, cls.proc)
 
     def test_f01_new_static_routes_served(self):
-        """F1 — /route.js·/views/projects.js 200 + text/javascript."""
+        """F1 — 신규 JS 모듈은 고정 라우트에서 제공된다."""
         for path in sorted(NEW_STATIC_ROUTES):
             status, headers = http_request(self.base_url, path)
             self.assertEqual(status, 200, path)
@@ -96,10 +96,10 @@ class StaticRouteTests(unittest.TestCase):
                              'text/javascript; charset=utf-8', path)
 
     def test_f06_static_route_table(self):
-        """F6 — STATIC_ROUTES = 기존 8키 + 신규 2키(그 외 키 변경 금지)."""
+        """F6 — STATIC_ROUTES = 기존 모듈과 승인된 신규 모듈만 제공한다."""
         routes = set(dashboard_server.STATIC_ROUTES)
         self.assertEqual(routes, LEGACY_STATIC_ROUTES | NEW_STATIC_ROUTES)
-        self.assertEqual(len(dashboard_server.STATIC_ROUTES), 10)
+        self.assertEqual(len(dashboard_server.STATIC_ROUTES), 11)
 
 
 class FrontendWiringTests(unittest.TestCase):
@@ -115,6 +115,7 @@ class FrontendWiringTests(unittest.TestCase):
         self.assertIn("fetch('/api/tasks'", app, '/api/tasks 페치 리터럴 부재')
         self.assertIn("fetch('/api/bundle/", app, '/api/bundle 페치 리터럴 부재')
         self.assertIn("fetch('/api/projects'", app, '/api/projects 페치 리터럴 부재')
+        self.assertIn("fetch('/api/harness-stats'", app, '/api/harness-stats 페치 리터럴 부재')
         self.assertIn("'#/task/'", app, "'#/task/' 리터럴 부재")
         self.assertIn('hashchange', app, 'hashchange 리스너 부재')
 
@@ -134,7 +135,7 @@ class FrontendWiringTests(unittest.TestCase):
     def test_f04_no_innerhtml_localstorage_scheme(self):
         """F4 — projects.js·route.js·app.js innerHTML·localStorage 0,
         projects.js·route.js 외부 스킴 0."""
-        for path in ('views/projects.js', 'route.js', 'app.js'):
+        for path in ('views/projects.js', 'views/harness-stats.js', 'route.js', 'app.js'):
             text = self.read(path)
             self.assertNotIn('innerHTML', text, f'{path} innerHTML 사용')
             self.assertNotIn('localStorage', text, f'{path} localStorage 사용')
@@ -142,6 +143,12 @@ class FrontendWiringTests(unittest.TestCase):
             text = self.read(path)
             self.assertNotIn('http://', text, f'{path} 외부 스킴')
             self.assertNotIn('https://', text, f'{path} 외부 스킴')
+
+    def test_f07_harness_stats_view_keeps_unknown_cost_explicit(self):
+        view = self.read('views/harness-stats.js')
+        self.assertIn('로컬 하네스 통계', view)
+        self.assertIn("'unknown'", view)
+        self.assertIn("data.cost_status || 'unknown'", view)
 
     def test_f05_node_route_tests(self):
         """F5 — node --test test_dashboard_route.mjs exit 0(node 부재 시 skip)."""

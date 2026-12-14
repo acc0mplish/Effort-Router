@@ -12,6 +12,8 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'scripts/deploy_global.py'
+sys.path.insert(0, str(ROOT / 'scripts'))
+import deploy_global
 
 AGENTS_OLD = (
     'effort-router GPT-6-Luna GPT-6.2-Sol max 실패 기반 영구 예방 규칙 '
@@ -130,7 +132,12 @@ class DeployGlobalTests(unittest.TestCase):
             # r44: 매니페스트 +2(spawn_watchdog·test_spawn_watchdog) × 미러 2곳
             # r49: 매니페스트 +2(cache_probe·test_cache_probe) × 미러 2곳
             # r58: 매니페스트 +15(gemini.md·gemini-rules 1·gemini-agents 11·verify_gemini_install·test_gemini_routing) × 미러 2곳
-            self.assertEqual(report['mirror_synced'], 186)  # r40 120 + GLM 슬롯 게이트 매니페스트 +2파일 × 미러 2곳 (d86ccbc) + r42 인테이크 +4파일 × 미러 2곳 + r43 워크트리 부산물 +2파일 × 미러 2곳 + r44 스폰 워치독 +2파일 × 미러 2곳 + r49 캐시 프로브 +2파일 × 미러 2곳 + r58 Gemini 어댑터·규칙·역할·검증 +15파일 × 미러 2곳 + r64 Codex 역할 래퍼 +2파일 × 미러 2곳 + r66 병렬 게이트·스폰 훅 +4파일 × 미러 2곳
+            self.assertEqual(report['mirror_synced'], len(deploy_global.MIRROR_MANIFEST) * 2)
+            for relative in ('references/special-gates.md', 'scripts/run_harness.py',
+                             'scripts/harness/state.py', 'scripts/router/policy.py',
+                             'scripts/learning/engine.py'):
+                self.assertEqual((home / 'skills/effort-router' / relative).read_bytes(),
+                                 (ROOT / relative).read_bytes())
             self.assertTrue(Path(report['backup_dir']).is_dir())
             # (iv) 최상위 무손상 — 치환은 tail 섹션에만 적용됐다(r40 루트 luna/max 유지).
             config = tomllib.loads((home / 'config.toml').read_text())

@@ -1,7 +1,40 @@
 # 게이트 CLI 참조
 
+## 실행 계층 하네스
+
+`scripts/run_harness.py`는 `start`, `before-edit`, `changed`, `attest-stage`, `finish`, `stats`, `learning` 명령을 제공한다. 신규 작업의 기본 정책은 `router`다. `--policy legacy`는 기존 메인 세션에 배정을 맡긴다. `start`에는 하나 이상의 `--allow`가 필요하고 `finish`는 동일 task-id를 받는다. 외부 모델 호출·에이전트 추적이 없는 상태를 0회로 단정하지 않는다. 작업 경로·증거·복구 계약은 [실행 계층 계획](docs/plans/execution-layers.md)과 SKILL의 [검증 참조](references/routing-handoff.md)를 따른다.
+
+### 작업자 자동 보고 (Codex exec)
+
+위임할 과업은 `run_harness.py start`에 `--workers N`으로 최소 실행 수를 지정한다. 두 진입점은 프로세스 생성 전에 과업의 `worker-runs.jsonl`에 등록한다. 폴더가 사라져도 명부가 남고, 미등록·미종료·미확인 경보가 있으면 완료를 보류한다. 단독 과업의 기본값은 0이다.
+
+```bash
+python3 scripts/worker_supervision.py watch --task-dir docs/task-id/example
+# 다른 터미널의 POSIX 셸 안에서 PATH 기반 codex exec 호출을 자동 등록한다.
+python3 scripts/worker_supervision.py session --task-dir docs/task-id/example -- bash
+```
+
+`watch`는 기존 실행별 최신 보고와 미처리 경고를 재생하고 변경 시점과 10분 주기로 JSON을 출력한다. 지휘 세션이 끊어져도 래퍼가 살아 있으면 기록과 검사를 계속한다. `session`은 해당 명령 트리에만 적용한다. 절대 경로·별도 세션·PATH를 바꾼 셸은 가로채지 못한다. 호스트 전체를 통제하거나 종료된 LLM을 깨우지는 않는다.
+
+작업자 안에서 `python3 <skill-dir>/scripts/worker_supervision.py test -- <테스트 명령>`을 쓰면 명령 지문과 종료 상태가 남는다. 같은 테스트 연속 실패 3회부터 경보를 낸다. 범용 `run`에는 `--allow`를 반복 지정해 허용 파일이나 디렉터리(끝에 /)를 검사한다. 경보 확인값 `hold`와 `stop`은 완료 보류를 유지하고 `resolved`, `reviewed`, `continue`는 검토를 마친다. ACK는 실행 프로세스를 중단하지 않는다.
+
+`scripts/codex_role.py exec`는 작업자 시작·주기(기본 600초)·종료 보고를 `task-dir/codex-exec/<run>/worker-supervision/`에 영속 기록하고, 별도 감독 루프도 살아있음·작업 트리 증거·보고 신선도를 같은 주기로 기록한다. 두 루프는 지휘자의 응답이나 확인에 의존하지 않는다. 간격은 테스트·운영에서 `EFFORT_ROUTER_WORKER_REPORT_INTERVAL`로 조정할 수 있다.
+
+```bash
+python3 scripts/worker_supervision.py read --task-dir docs/task-id/<task-id>  # 모든 실행과 미확인 사건
+python3 scripts/worker_supervision.py check --task-dir docs/task-id/<task-id> # 미확인 경보·종료 누락 시 exit 1
+python3 scripts/worker_supervision.py wait --task-dir docs/task-id/<task-id> --timeout 600
+python3 scripts/worker_supervision.py ack --task-dir docs/task-id/<task-id> --run-id <run-id> \
+  --event-id <event-id> --decision resolved --reason "조사 및 조치 근거"
+# 직접 codex exec 등도 감시가 필요하면 argv로 감싼다(셸 없음).
+python3 scripts/worker_supervision.py run --task-dir docs/task-id/<task-id> --workdir . \
+  --role implement-med -- codex exec ...
+```
+
+`read`는 소비하지 않으며 확인은 별도 `ack`로 기록한다. 경보는 실제 event ID와 run ID를 확인한 뒤 결정·사유를 남겨야 승인되며, 사전 ACK는 거부된다. `codex_role exec`와 `worker_supervision run`은 경보 미검토·최종 보고 누락·감독 기록 손실 시 성공 종료할 수 없다. `run_harness finish`도 과업의 모든 관리 워커를 재검사하고, 경보 해결 후 워커를 재실행하지 않고 다시 평가할 수 있다. `wait`는 새 보고·감독 사건을 기다린다. 실제 파일 내용·프롬프트·로그는 기록하지 않고 HEAD와 Git 변경 메타데이터 지문만 남긴다.
+
 README '게이트 8종' 요약의 전체 참조 — 플래그·종료코드·JSON 스키마·명명 규칙·한계 전문.
-계약(사용 시점·권한·폴백·감사)은 SKILL.md 각 게이트 절을 따른다.
+계약(사용 시점·권한·폴백·감사)은 SKILL 참조 선택표가 가리키는 references/의 해당 게이트 절을 따른다.
 
 ### Stagehand 게이트 (r21)
 
@@ -42,7 +75,7 @@ python3 scripts/stagehand_gate.py --task-file scripts/fixtures/stagehand_gate_ta
 
 SDK 미설치 환경에서는 `--runner stagehand`가 exit 2로 실패-폐쇄한다(안내에 `scripts/setup_stagehand_env.sh` 포함). 게이트 분기 전수는 모의 러너 + 루프백 jev mock으로 `python3 scripts/test_stagehand_gate.py`에서 결정적으로 검증한다.
 
-사용 시점·폴백·경제성·권한 계약(선택 실행 계층 옵션의 사용 규칙)은 SKILL.md의 '실행 계층(Stagehand 게이트)' 절을 따른다 — jev 위임 패턴('판단 계층(jev)' 절 위임)과 평행이다. 미설정·미구성(venv·SDK·LLM 키 부재) 시 이 계층 없이 기존 프로세스로 동작한다(exit 2 = bypass).
+사용 시점·폴백·경제성·권한 계약(선택 실행 계층 옵션의 사용 규칙)은 references/special-gates.md의 Stagehand 게이트 절을 따른다 — jev 위임 패턴('판단 계층(jev)' 절 위임)과 평행이다. 미설정·미구성(venv·SDK·LLM 키 부재) 시 이 계층 없이 기존 프로세스로 동작한다(exit 2 = bypass).
 모의 실행도 jev 판정 단계에는 `TYPESAFE_API_KEY`(또는 `--jev-cmd` 오버라이드)가 필요하다. 실 Stagehand 실행 경로는 모의 러너만 검증됐다 — SDK 표면 불일치로 첫 실실행이 실패할 수 있으니 소규모 태스크로 수동 확인한다.
 
 ### 검증 핀 게이트 (r23)
@@ -113,7 +146,7 @@ r26 실행창·프로세스 그룹: `--verify-cmd` 지정 시 실행 직전 HEAD
  "flags": ["verification_input_modified"], "saved_to": null}
 ```
 
-`verify_cmd`는 미지정 시 `null`. `fresh`는 `--fresh-checkout` 미사용 시 `null`, 사용 시 `{"used": true, "checkout_sha": ..., "worktree_path": ..., "removed": true, "leftovers_cleaned": []}`. `survivors`는 legacy 폴백 시 `null`. `saved_to`는 --save 미지정·실패 모두 `null`. 타임아웃 시 `verify_cmd_timeout`만 발행하고 `verify_cmd_failed`를 병기하지 않는다(배타성 — `verify_cmd_survivors`는 독립 축으로 병기 가능). `ok` = `len(flags)==0`. 게이트 분기 전수는 임시 git 저장소 fixture로 `python3 scripts/test_verify_pin.py`(T1~T23 — r25 경화)와 `python3 scripts/test_verify_exec.py`(T24~T42 — r26 실행 엔진·fresh·영수증)에서 결정적으로 검증한다. 사용 시점·플래그 2계층·호출·감사·폴백 계약은 SKILL.md의 '검증 핀 게이트(verify_pin)' 절을 따른다.
+`verify_cmd`는 미지정 시 `null`. `fresh`는 `--fresh-checkout` 미사용 시 `null`, 사용 시 `{"used": true, "checkout_sha": ..., "worktree_path": ..., "removed": true, "leftovers_cleaned": []}`. `survivors`는 legacy 폴백 시 `null`. `saved_to`는 --save 미지정·실패 모두 `null`. 타임아웃 시 `verify_cmd_timeout`만 발행하고 `verify_cmd_failed`를 병기하지 않는다(배타성 — `verify_cmd_survivors`는 독립 축으로 병기 가능). `ok` = `len(flags)==0`. 게이트 분기 전수는 임시 git 저장소 fixture로 `python3 scripts/test_verify_pin.py`(T1~T23 — r25 경화)와 `python3 scripts/test_verify_exec.py`(T24~T42 — r26 실행 엔진·fresh·영수증)에서 결정적으로 검증한다. 사용 시점·플래그 2계층·호출·감사·폴백 계약은 references/special-gates.md의 검증 핀 게이트 절을 따른다.
 
 ### 워크트리 수명주기 게이트 (r24)
 
@@ -234,7 +267,7 @@ done 결과 JSON(레지스트리리스·고아 경로의 복구 기록은 stdout
 
 **locked worktree** — lock은 사용자의 보존 신호다. 게이트는 자동 unlock하지 않고 exit 2 사유에 안내한다: `git worktree unlock <path>` 후 재시도. 사용자 확인 후 강제하려면 `git worktree remove -f -f <path>`(문서로만 제공 — 게이트가 실행하지 않는다).
 
-**기타 한정** — `list --du`는 `du -sb`(GNU 전용 — 실패·비GNU 시 bytes null). salvage 커밋은 identity 미정의 환경에서도 게이트 identity(`worktree-gate <worktree-gate@local>`)로 성립하고 pre-commit hook은 `--no-verify`로 우회한다(기계 절차 — hook 판단 무의미). remove 실패(파일 잠금·권한) 시 exit 2 — 재호출이 salvage 재판정(공백)으로 2중 커밋 없이 수렴한다. phase≠done 활성 과업 done·동시 작성 지속 감지 시에도 exit 2로 차단한다(보존 방향 — 동시 작성 중단 시에도 부분 결과 JSON이 stdout에 남는다, r25). 제거 후 기록 단계 실패 시 부분 결과 JSON을 stdout에 남긴 뒤 exit 2한다(r25). 게이트 분기 전수는 임시 git 저장소 fixture로 `python3 scripts/test_worktree_gate.py`에서 결정적으로 검증한다(T1~T34·r25 hardening T35~T44 — 별도 파일 test_worktree_gate_hardening.py). 사용 시점·호출 주체(메인 세션 단일)·시점 계약·저장소 외부 효과는 SKILL.md의 '워크트리 수명주기 게이트(worktree_gate)' 절을 따른다.
+**기타 한정** — `list --du`는 `du -sb`(GNU 전용 — 실패·비GNU 시 bytes null). salvage 커밋은 identity 미정의 환경에서도 게이트 identity(`worktree-gate <worktree-gate@local>`)로 성립하고 pre-commit hook은 `--no-verify`로 우회한다(기계 절차 — hook 판단 무의미). remove 실패(파일 잠금·권한) 시 exit 2 — 재호출이 salvage 재판정(공백)으로 2중 커밋 없이 수렴한다. phase≠done 활성 과업 done·동시 작성 지속 감지 시에도 exit 2로 차단한다(보존 방향 — 동시 작성 중단 시에도 부분 결과 JSON이 stdout에 남는다, r25). 제거 후 기록 단계 실패 시 부분 결과 JSON을 stdout에 남긴 뒤 exit 2한다(r25). 게이트 분기 전수는 임시 git 저장소 fixture로 `python3 scripts/test_worktree_gate.py`에서 결정적으로 검증한다(T1~T34·r25 hardening T35~T44 — 별도 파일 test_worktree_gate_hardening.py). 사용 시점·호출 주체(메인 세션 단일)·시점 계약·저장소 외부 효과는 references/special-gates.md의 워크트리 수명주기 게이트 절을 따른다.
 
 ### 트리 소유 게이트 (r27)
 
@@ -304,7 +337,7 @@ python3 scripts/tree_gate.py prune
 
 `ok` = **게이트 절차 수행 성공** — **exit 1도 `ok: true`다**(경고는 flags·세부 배열로 전달 — 수행 성공과 경고 상태의 분리). 서브커맨드별 채움: claim·check → `foreign_claims` / status → `stale_claims`·`corrupt`(전체 보고는 `claims`) / prune → `stale_claims`(제거 대상 보고) / release → 최소 필드 + `already_released`(멱등 시 true). alive = (같은 hostname ∧ pid 생존) ∨ **updated_utc가 TTL 이내** — TTL 판정 기준은 updated_utc다(heartbeat가 갱신하므로 활성 장기 세션은 TTL을 계속 리셋한다. claimed_utc는 최초 기록 고정·보고용). pid 생존은 `os.kill(pid, 0)`(ProcessLookupError=사망·PermissionError=생존) — 비POSIX·호스트 상이·pid 미전달은 `pid_check: "unsupported"` 투명 표기 후 TTL만 의존한다. 파손 claim 파일은 `corrupt`로 보고하고 판정에서는 alive 보수 취급(판독 불가 = 판단 보류 — prune 대상도 아니다). **알려진 한계**: pid 재사용·컨테이너 pid-namespace에서 같은 pid가 다른 프로세스를 가리켜 alive 오판 가능(보수 방향 수용 — 오판 비용은 확인 1회), **이 게이트의 보장은 참여 세션이 모두 claim했을 때만 성립한다**(계약 밖 기록자는 감지 대상 아님).
 
-**폴백** — 비저장소·bare·common-dir 쓰기 불가 = exit 2 = "이 게이트 없이 기존 프로세스 진행". **데이터 유출 면** — scope·session_id에 시크릿·API 키·민감 경로 기재 금지(레코드가 .git에 평문 남는다). 외부 전송은 없다(로컬 파일만). **SessionStart 훅**(`.claude/hooks/tree_claim_hook.py` + settings 엔트리, timeout 5초)은 이 저장소의 선택 어댑터다 — stdin JSON의 session_id로 `check`를 자동 수행, foreign claim 존재 시 additionalContext 경고(상대 session_id·scope·alive 근거 + "판정 권한은 메인" 안내). 훅은 항상 exit 0(세션 시작 차단 없음)이며 게이트 부재·비저장소·오류 시 무작동·무출력. jev·TYPESAFE_API_KEY 무의존(결정론). 게이트 분기 전수는 임시 git 저장소 fixture로 `python3 scripts/test_tree_gate.py`(T1~T20 — 훅 케이스 포함)에서 결정적으로 검증한다. 사용 시점·보장 성립 요건·state.json `tree_claim` 필드 계약은 SKILL.md의 '트리 소유 게이트(tree_gate)' 절을 따른다.
+**폴백** — 비저장소·bare·common-dir 쓰기 불가 = exit 2 = "이 게이트 없이 기존 프로세스 진행". **데이터 유출 면** — scope·session_id에 시크릿·API 키·민감 경로 기재 금지(레코드가 .git에 평문 남는다). 외부 전송은 없다(로컬 파일만). **SessionStart 훅**(`.claude/hooks/tree_claim_hook.py` + settings 엔트리, timeout 5초)은 이 저장소의 선택 어댑터다 — stdin JSON의 session_id로 `check`를 자동 수행, foreign claim 존재 시 additionalContext 경고(상대 session_id·scope·alive 근거 + "판정 권한은 메인" 안내). 훅은 항상 exit 0(세션 시작 차단 없음)이며 게이트 부재·비저장소·오류 시 무작동·무출력. jev·TYPESAFE_API_KEY 무의존(결정론). 게이트 분기 전수는 임시 git 저장소 fixture로 `python3 scripts/test_tree_gate.py`(T1~T20 — 훅 케이스 포함)에서 결정적으로 검증한다. 사용 시점·보장 성립 요건·state.json `tree_claim` 필드 계약은 references/special-gates.md의 트리 소유 게이트 절을 따른다.
 
 **격리 가드(r28) — PreToolUse(Bash) 재점검·커밋 오염 방어**: r27 SessionStart 경고가 1회성이던 구멍을 메는 계층으로, 같은 훅 파일의 `prebash` 서브커맨드가 이 저장소의 국소 선택 어댑터로 동작한다(미러 환경 미작동 — settings 엔트리도 저장소 국소). r28에서 SessionStart(start) 경고는 기존 문구 보존 하에 말미에 격리 안내 1줄(`python3 scripts/worktree_gate.py create --task <task-id>` — r24, 호출 주체는 메인 세션 단일)이 추가됐다. 동작은 3단계다. ① 레벨 1 트리거 — 명령 문자열을 셸 제어 연산자로 분할(quote 상태 추적 — 인용 내부 `&&`는 위조 세그먼트로 취급하지 않는다, `$()`·백틱 치환·히어독 본문(`<<`·`<<-` 종결자 라인까지)·괄호 그룹은 불투명·제외)해 git 쓰기 서브커맨드 감지: `add` `commit` `rm` `mv` `checkout` `switch` `restore` `stash` `reset` `rebase` `merge` `cherry-pick` `revert` `clean` `push` `pull` `tag` `apply` `am` `worktree` `branch` `submodule` `sparse-checkout`(branch·tag 포함 보수). 미감지면 무간섭·캐시 미생성. ② 재점검 — check를 캐시와 함께 재실행: 캐시는 `<TMPDIR>/effort-router-tree-gate-hook/<session-sanitized>.json`(TTL 60초 — `TREE_GATE_HOOK_CACHE_TTL_S`로 폴백, 무효값은 기본 60), TTL 내 check 스킵·returncode 0·1은 모두 유효 판정으로 기록(foreign=false도 캐시 — 60초 윈도 내 재실행 없음), 2·오류·timeout·파싱 실패는 무작동 bypass. 기준선(직전 캐시) 대비 신규 foreign claim이 처음 등장하면 additionalContext 경고(신규 분만 — SessionStart 중복 없음), corrupt 신규 등장도 1회 통보한다. ③ deny — foreign alive claim 존재(foreign_claims 배열 비빈 — corrupt-only는 deny 불발행) ∧ shlex 성공 세그먼트에서 git 명령 위치 ∧ 전체 스테이징일 때만:
 
@@ -365,7 +398,7 @@ exit 0
 
 ### 루프 탈출 게이트 (r29)
 
-`scripts/neverstuck_gate.py`는 반복 실패 루프(같은 무브류의 증상 패치 반복 — 이슈 5개 처리가 10개로 증식)의 **결정론 무장 판정 게이트**다. 시도 이력 JSON을 받아 neverstuck 프로토콜(증상 패치 금지·메커니즘 진단 강제 — 원천 NeverStuck Protocol v1) 진입 의무(armed) 여부를 판정하고, 무장 시 `contract_reminder`(③재구현 프롬프트 주입용 고정 계약 요약)를 노출한다. stdlib만 사용하며 jev·API·git·환경·외부 파일(PROTOCOL.md 포함) 무의존 — **미러 동봉 대상**이다. 서브커맨드 없음·훅 없음(무장은 사건 기반 — 동일 무브류 3회 실패·S7 관측 시점에 호출 주체가 직접 실행한다). 사용 시점·배선·무장 시 행동 계약 전문은 SKILL.md '루프 탈출 게이트(neverstuck)' 절을 따른다.
+`scripts/neverstuck_gate.py`는 반복 실패 루프(같은 무브류의 증상 패치 반복 — 이슈 5개 처리가 10개로 증식)의 **결정론 무장 판정 게이트**다. 시도 이력 JSON을 받아 neverstuck 프로토콜(증상 패치 금지·메커니즘 진단 강제 — 원천 NeverStuck Protocol v1) 진입 의무(armed) 여부를 판정하고, 무장 시 `contract_reminder`(③재구현 프롬프트 주입용 고정 계약 요약)를 노출한다. stdlib만 사용하며 jev·API·git·환경·외부 파일(PROTOCOL.md 포함) 무의존 — **미러 동봉 대상**이다. 서브커맨드 없음·훅 없음(무장은 사건 기반 — 동일 무브류 3회 실패·S7 관측 시점에 호출 주체가 직접 실행한다). 사용 시점·배선·무장 시 행동 계약 전문은 references/special-gates.md의 루프 탈출 게이트 절을 따른다.
 
 ```bash
 # 무장 판정 — 시도 이력 JSON(파일 경로 또는 - = stdin)
@@ -438,7 +471,7 @@ contract_reminder 전문 — 무장 시 게이트가 노출하는 고정 문자�
 
 ### 인테이크 게이트 (r42)
 
-`scripts/intake_gate.py`는 인테이크 계층의 ① 기본 엔진이다 — **선택 계층이 아니라 항상 켬 필수 계층**(모든 코딩 착수 전 발동, SKILL.md §0). 발화 원문을 재작성하지 않는다(원문 보존 계약) — 6항목(target·task_type·scope·risk·verification·pattern_ref) 신호를 결정적 키워드 판정으로 점검해 병렬 신호 블록(action·모호도·질문 상한)으로 출력한다. stdlib만 사용하며 jev·API 무의존 — 미러 동봉 대상. ② 옵션 엔진은 `jev_judge.py intake`(6항목 Noul fan-out, noul≥0.6=충족)이고 exit 1 = ① 폴백 신호다.
+`scripts/intake_gate.py`는 인테이크 계층의 ① 기본 엔진이다 — **선택 계층이 아니라 항상 켬 필수 계층**(모든 코딩 착수 전 발동, references/intake-risk.md). 발화 원문을 재작성하지 않는다(원문 보존 계약) — 6항목(target·task_type·scope·risk·verification·pattern_ref) 신호를 결정적 키워드 판정으로 점검해 병렬 신호 블록(action·모호도·질문 상한)으로 출력한다. stdlib만 사용하며 jev·API 무의존 — 미러 동봉 대상. ② 옵션 엔진은 `jev_judge.py intake`(6항목 Noul fan-out, noul≥0.6=충족)이고 exit 1 = ① 폴백 신호다.
 
 ```bash
 # 발화 신호 블록 — action 무관 판정(exit 0), hard는 exit 1(질문 1개 의무)
@@ -589,5 +622,5 @@ python3 <skill-dir>/scripts/parallel_gate.py --platform {claude-code|codex|chatg
 **한계**
 - SendMessage로 끝난 에이전트를 재개하는 경우와 셸로 띄운 에이전트 CLI는 훅이 보지 못한다(문서 규칙으로 다룬다).
 - 같은 세션에 활성 과업이 둘이면 한 과업의 허가가 다른 과업의 스폰도 덮는다.
-- 허가 파일과 원장은 에이전트가 쓸 수 있다(위조 방지가 아니라 감사 흔적이다). 자기 증명 한계는 SKILL.md 병렬 게이트 절을 따른다.
+- 허가 파일과 원장은 에이전트가 쓸 수 있다(위조 방지가 아니라 감사 흔적이다). 자기 증명 한계는 references/special-gates.md의 병렬 게이트 절을 따른다.
 - 훅이 읽는 내부 포맷(meta.json `finished`, transcript 경로 규칙)이 바뀌면 fail-closed로 과차단된다(가정 A11).

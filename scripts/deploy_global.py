@@ -25,8 +25,11 @@ from verify_global_install import find_duplicate_roles
 
 ROOT = Path(__file__).resolve().parents[1]
 
-_ROOT_MIRROR_FILES = ('SKILL.md', 'README.md', 'TESTS.md', 'TESTS-GATES.md',
+_ROOT_MIRROR_FILES = ('SKILL.md', 'README.md', 'GATES.md', 'TESTS.md', 'TESTS-GATES.md',
                       'TESTS-ARCHIVE.md')
+_REFERENCE_MIRROR_FILES = (
+    'environment-output.md', 'intake-risk.md', 'routing-handoff.md', 'special-gates.md',
+)
 _AGENT_MIRROR_FILES = (
     'openai.yaml',
     'coder-medium.md', 'core-xhigh.md', 'implement-med.md', 'implement-xhigh.md',
@@ -60,11 +63,23 @@ _SCRIPT_MIRROR_FILES = (
     'deploy_global.py', 'test_deploy_global.py', 'test_verify_duplicate_detection.py',
     'test_usage_log.py', 'glm_slot_gate.py', 'test_glm_slot_gate.py',
     'cache_probe.py', 'test_cache_probe.py',  # r49: 프롬프트 캐시 프로브 +2
+    'worker_supervision.py', 'worker_registry.py', 'test_worker_registry.py', 'test_worker_supervision.py',
     'codex_role.py', 'test_codex_role.py',  # r64: Codex 역할 래퍼 +2
     'parallel_gate.py', 'test_parallel_gate.py', 'parallel_spawn_hook.py', 'test_parallel_spawn_hook.py',  # r66: 병렬 요금제 게이트·스폰 훅 +4
+    'run_harness.py', 'baseline_harness.py', 'benchmark_harness.py', 'test_harness_baseline.py',
+    'test_harness_contracts.py', 'test_harness_learning.py', 'test_harness_runtime.py',
+    'test_harness_state.py', 'test_harness_stats.py', 'test_dashboard_frontend.py',
+    'harness/__init__.py', 'harness/state.py', 'harness/scope.py', 'harness/impact.py',
+    'harness/contracts.py', 'harness/test_selector.py', 'harness/evidence.py',
+    'harness/observability.py', 'harness/profiles.py', 'harness/README.md',
+    'router/__init__.py', 'router/policy.py', 'learning/__init__.py', 'learning/engine.py',
+    'fixtures/policy-baseline.json',
+    'dashboard_projects.py', 'dashboard_server.py', 'test_dashboard_route.mjs',
 )
 MIRROR_MANIFEST = (
     _ROOT_MIRROR_FILES
+    + ('docs/plans/execution-layers.md',)
+    + tuple(f'references/{name}' for name in _REFERENCE_MIRROR_FILES)
     + tuple(f'agents/{name}' for name in _AGENT_MIRROR_FILES)
     + tuple(f'platforms/{name}' for name in _PLATFORM_MIRROR_FILES)
     + tuple(f'platforms/gemini-rules/{name}' for name in _GEMINI_RULE_MIRROR_FILES)
@@ -72,6 +87,10 @@ MIRROR_MANIFEST = (
     + tuple(
         f'platforms/codex-agents/{name}.toml' for name in sorted(expected_agents()))
     + tuple(f'scripts/{name}' for name in _SCRIPT_MIRROR_FILES)
+    + tuple(f'scripts/dashboard_assets/{name}' for name in (
+        'app.js', 'index.html', 'markdown.js', 'route.js', 'style.css', 'tokens.css',
+        'views/activity.js', 'views/detail.js', 'views/harness-stats.js',
+        'views/list.js', 'views/projects.js'))
 )
 
 # r31 확정 표 + R3 정규식 변형형 (MED-6) — 발견 시에만 적용·카운트 기록.

@@ -1,0 +1,138 @@
+{
+  "method": "Four sequential Codex exec workers, gpt-6-luna high, isolated repositories. No ACK until all workers exited. Times in UTC.",
+  "interval_seconds": 600,
+  "workers": [
+    {
+      "role": "worker-1",
+      "start": "2026-12-14T09:14:17.551Z",
+      "finish": "2026-12-14T09:14:42.965Z",
+      "heartbeats": [],
+      "changed": [
+        "calc.py"
+      ],
+      "checks": [
+        {
+          "timestamp_utc": "2026-12-14T09:14:17.555Z",
+          "kind": "supervisor_started",
+          "flags": [],
+          "test_passed": 0,
+          "test_failed": 0,
+          "worker_alive": true
+        },
+        {
+          "timestamp_utc": "2026-12-14T09:14:42.978Z",
+          "kind": "supervisor_stopped",
+          "flags": [],
+          "test_passed": 1,
+          "test_failed": 0,
+          "worker_alive": false
+        }
+      ],
+      "wrapper_exit": 0,
+      "worker_outcome": "completed"
+    },
+    {
+      "role": "worker-2",
+      "start": "2026-12-14T09:14:43.192Z",
+      "finish": "2026-12-14T09:25:15.138Z",
+      "heartbeats": [
+        "2026-12-14T09:24:43.215Z"
+      ],
+      "changed": [],
+      "checks": [
+        {
+          "timestamp_utc": "2026-12-14T09:14:43.196Z",
+          "kind": "supervisor_started",
+          "flags": [],
+          "test_passed": 0,
+          "test_failed": 0,
+          "worker_alive": true
+        },
+        {
+          "timestamp_utc": "2026-12-14T09:24:48.205Z",
+          "kind": "supervisor_tick",
+          "flags": [
+            "worktree_stalled"
+          ],
+          "test_passed": 0,
+          "test_failed": 0,
+          "worker_alive": true
+        },
+        {
+          "timestamp_utc": "2026-12-14T09:25:15.151Z",
+          "kind": "supervisor_stopped",
+          "flags": [],
+          "test_passed": 0,
+          "test_failed": 0,
+          "worker_alive": false
+        }
+      ],
+      "wrapper_exit": 1,
+      "worker_outcome": "completed"
+    },
+    {
+      "role": "worker-3",
+      "start": "2026-12-14T09:25:15.363Z",
+      "finish": "2026-12-14T09:25:37.615Z",
+      "heartbeats": [],
+      "changed": [],
+      "checks": [
+        {
+          "timestamp_utc": "2026-12-14T09:25:15.366Z",
+          "kind": "supervisor_started",
+          "flags": [],
+          "test_passed": 0,
+          "test_failed": 0,
+          "worker_alive": true
+        },
+        {
+          "timestamp_utc": "2026-12-14T09:25:37.632Z",
+          "kind": "supervisor_stopped",
+          "flags": [
+            "repeated_test_failure"
+          ],
+          "test_passed": 0,
+          "test_failed": 3,
+          "worker_alive": false
+        }
+      ],
+      "wrapper_exit": 1,
+      "worker_outcome": "completed"
+    },
+    {
+      "role": "worker-4",
+      "start": "2026-12-14T09:25:37.861Z",
+      "finish": "2026-12-14T09:26:36.446Z",
+      "heartbeats": [],
+      "changed": [
+        "outside.txt"
+      ],
+      "checks": [
+        {
+          "timestamp_utc": "2026-12-14T09:25:37.866Z",
+          "kind": "supervisor_started",
+          "flags": [],
+          "test_passed": 0,
+          "test_failed": 0,
+          "worker_alive": true
+        },
+        {
+          "timestamp_utc": "2026-12-14T09:26:36.461Z",
+          "kind": "supervisor_stopped",
+          "flags": [
+            "scope_violation"
+          ],
+          "test_passed": 0,
+          "test_failed": 0,
+          "worker_alive": false
+        }
+      ],
+      "wrapper_exit": 1,
+      "worker_outcome": "completed"
+    }
+  ],
+  "before_ack": "supervision_review_required",
+  "after_review": "clean",
+  "relaunches": 0,
+  "limits": "Only worker 2 ran for 10 minutes. The remaining faults were observed at worker exit. Test counts use the managed test command."
+}

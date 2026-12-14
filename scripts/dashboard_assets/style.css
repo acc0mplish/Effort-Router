@@ -84,6 +84,14 @@
 .view-title { font-size: var(--fs-h1); font-weight: 800; }
 .view-aside { font-size: var(--fs-chip); color: var(--text-muted); }
 .stats-row { display: flex; flex-wrap: wrap; gap: 8px 36px; margin-bottom: 18px; }
+.harness-stats { margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--border-card); border-radius: 10px; background: var(--bg-card); }
+.harness-stats-head, .harness-stats-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 24px; }
+.harness-stats-head { justify-content: space-between; margin-bottom: 10px; }
+.harness-stats-row { margin-bottom: 8px; }
+.harness-stat { display: flex; gap: 7px; align-items: baseline; }
+.harness-stat-label, .harness-stats-detail { color: var(--text-muted); font-size: var(--fs-chip); }
+.harness-stat-value { font-variant-numeric: tabular-nums; }
+.harness-stats-detail { margin: 0; line-height: 1.5; }
 .stat { display: flex; align-items: baseline; gap: 6px; }
 .stat-label { font-size: var(--fs-sub); color: var(--text-muted); }
 .stat-value { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -286,3 +294,19 @@
 .project-item:hover { background: var(--bg-hover); }
 .project-item.active { background: var(--nav-active-bg); color: var(--nav-active-text); }
 .project-count { font-size: var(--fs-chip); font-weight: 700; }
+
+/* 실행 현황의 작업자 감독 표 */
+.harness-stats-head strong { font-size: var(--fs-h2); }
+.worker-list { margin: 14px 0 8px; overflow-x: auto; }
+.worker-grid { display: grid; grid-template-columns: 1.35fr 1fr 1.45fr .9fr 1.15fr .8fr; gap: 14px; align-items: center; min-width: 740px; padding: 12px; font-size: var(--fs-sub); }
+.worker-columns { background: var(--bg-sidebar); border-radius: 6px; color: var(--text-muted); font-size: var(--fs-chip); font-weight: 600; }
+.worker-run { min-width: 740px; border-bottom: 1px solid var(--border-row); }
+.worker-run summary { cursor: pointer; }
+.worker-run summary:hover, .worker-run[open] summary { background: var(--bg-hover); }
+.worker-grid small { display: block; margin-top: 4px; font-size: var(--fs-chip); }
+.worker-name { position: relative; padding-left: 16px; overflow-wrap: anywhere; }
+.worker-name::before { content: '›'; position: absolute; left: 0; color: var(--primary); font-weight: 700; }
+.worker-run[open] .worker-name::before { transform: rotate(90deg); }
+.worker-details { padding: 12px 28px; font-size: var(--fs-sub); overflow-wrap: anywhere; }
+.worker-details p { margin: 6px 0; }
+.worker-warning { color: var(--priority-high); font-size: var(--fs-sub); }

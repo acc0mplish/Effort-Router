@@ -42,6 +42,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 import dashboard_projects as dp
+from harness.observability import dashboard_stats
 
 DEFAULT_PORT = 5777
 DEFAULT_BIND = '127.0.0.1'
@@ -68,9 +69,11 @@ STATIC_ROUTES = {
     '/views/detail.js': ('views/detail.js', 'text/javascript; charset=utf-8'),
     '/route.js': ('route.js', 'text/javascript; charset=utf-8'),
     '/views/projects.js': ('views/projects.js', 'text/javascript; charset=utf-8'),
+    '/views/harness-stats.js': ('views/harness-stats.js', 'text/javascript; charset=utf-8'),
 }
 API_ROUTE = '/api/tasks'
 PROJECTS_API_ROUTE = '/api/projects'
+HARNESS_STATS_API_ROUTE = '/api/harness-stats'
 BUNDLE_API_PREFIX = '/api/bundle/'
 BODY_NOT_FOUND = 'not found'
 BODY_METHOD_NOT_ALLOWED = 'method not allowed'
@@ -296,6 +299,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.send_api()
         elif route == PROJECTS_API_ROUTE:
             self.send_projects()
+        elif route == HARNESS_STATS_API_ROUTE:
+            self.send_harness_stats()
         elif route.startswith(BUNDLE_API_PREFIX):
             self.send_bundle(route)
         else:
@@ -347,11 +352,44 @@ class DashboardHandler(BaseHTTPRequestHandler):
         body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
         self.send_bytes(200, body, 'application/json; charset=utf-8')
 
+    def send_harness_stats(self) -> None:
+        """Read-only execution-harness aggregates; no event payload text is exposed."""
+        if not self.api_guard():
+            return
+        selection = self.selected_project()
+        if not selection:
+            return
+        project_id, project_root = selection
+        if not dp.docs_prefix_ok(project_root):
+            self.send_not_found()
+            return
+        payload = dashboard_stats(project_root / DOCS_DIR)
+        payload['project'] = project_id
+        payload['generated_at'] = utc_now_iso()
+        body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+        self.send_bytes(200, body, 'application/json; charset=utf-8')
+
     def send_api(self) -> None:
         # root·workspace는 make_server 이후 서버 인스턴스에 주입된다(main) — 핸들러 클래스
         # 속성으로 두면 기본값('.')이 쓰여 실제 CWD 저장소를 스캔하는 결함이 생긴다
         if not self.api_guard():
             return
+        selection = self.selected_project()
+        if not selection:
+            return
+        project_id, project_root = selection
+        try:
+            project_resolved = project_root.resolve()
+        except OSError:
+            self.send_not_found()
+            return
+        payload = build_payload(project_root, project_id, project_resolved,
+                                dp.docs_prefix_ok(project_root))
+        body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+        self.send_bytes(200, body, 'application/json; charset=utf-8')
+
+
+    def selected_project(self):
         query = self.path.split('?', 1)[1] if '?' in self.path else ''
         try:
             project_id = dp.parse_project_query(query)
@@ -365,16 +403,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if project_root is None:
             self.send_not_found()
             return
-        try:
-            project_resolved = project_root.resolve()
-        except OSError:
-            self.send_not_found()
-            return
-        payload = build_payload(project_root, project_id, project_resolved,
-                                dp.docs_prefix_ok(project_root))
-        body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
-        self.send_bytes(200, body, 'application/json; charset=utf-8')
-
+        return project_id, project_root
 
     def send_bundle(self, route: str) -> None:
         """번들 원문 JSON — GET 시점마다 재독(캐시 없음)·nofollow 판독 실패는 404."""

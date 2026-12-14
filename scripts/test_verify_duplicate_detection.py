@@ -15,9 +15,20 @@ def _fixture(home: Path) -> None:
     (skill / 'agents').mkdir(parents=True)
     (skill / 'platforms').mkdir()
     shutil.copy(ROOT / 'SKILL.md', skill)
+    for relative in ('README.md', 'GATES.md', 'references/intake-risk.md',
+                     'references/special-gates.md', 'references/routing-handoff.md',
+                     'references/environment-output.md', 'scripts/run_harness.py',
+                     'scripts/harness/state.py', 'scripts/router/policy.py',
+                     'scripts/learning/engine.py', 'scripts/dashboard_server.py', 'scripts/dashboard_projects.py',
+                'scripts/worker_supervision.py', 'scripts/worker_registry.py',
+                     'scripts/dashboard_assets/views/harness-stats.js',
+                     'docs/plans/execution-layers.md'):
+        target = skill / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / relative, target)
     shutil.copy(ROOT / 'agents/openai.yaml', skill / 'agents')
     shutil.copy(ROOT / 'platforms/codex.md', skill / 'platforms')
-    (skill / 'scripts').mkdir()
+    (skill / 'scripts').mkdir(exist_ok=True)
     shutil.copy(ROOT / 'scripts/codex_role.py', skill / 'scripts')
     shutil.copytree(ROOT / 'platforms/codex-agents', home / 'agents')
     (home / 'config.toml').write_text(
@@ -47,6 +58,16 @@ class DuplicateDetectionTests(unittest.TestCase):
         result = _verify(home)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result.returncode, len(_failure_lines(result))
+
+    def test_missing_harness_reference_fails_install_verification(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            _fixture(home)
+            (home / 'skills/effort-router/references/special-gates.md').unlink()
+            result = _verify(home)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn('missing', result.stdout)
+            self.assertIn('references/special-gates.md', result.stdout)
 
     def test_dot_directory_duplicate_is_failure(self):
         with tempfile.TemporaryDirectory() as directory:

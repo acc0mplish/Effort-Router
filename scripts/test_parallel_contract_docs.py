@@ -7,12 +7,15 @@ from __future__ import annotations
 
 import unittest
 from pathlib import Path
+import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import deploy_global
 
 ROOT = Path(__file__).resolve().parents[1]
 GATE_DOCS = (
-    'SKILL.md', 'AGENTS.md', 'platforms/CLAUDE.md', 'platforms/codex.md',
+    'SKILL.md', 'references/special-gates.md', 'references/routing-handoff.md',
+    'AGENTS.md', 'platforms/CLAUDE.md', 'platforms/codex.md',
     'platforms/chat-app.md', 'platforms/gemini.md', 'platforms/glm.md',
     'platforms/gemini-rules/effort-router.md', 'README.md', 'GATES.md',
 )
@@ -37,11 +40,11 @@ def read(relative):
 
 class ParallelGateDocsTests(unittest.TestCase):
     def test_fix2_trigger_rule_in_gate_docs(self):  # fix2: 정형 지시 즉시 허가 + 그 밖은 선택지 확인 1회
-        for relative in ('SKILL.md', 'GATES.md'):
+        for relative in ('references/special-gates.md', 'GATES.md'):
             text = read(relative)
             self.assertIn('선택지 1회 확인', text, relative)
             self.assertIn('directive_confirm_required', text, relative)
-        self.assertIn('AskUserQuestion', read('SKILL.md'))
+        self.assertIn('AskUserQuestion', read('references/special-gates.md'))
 
     def test_fix2_no_inline_directive_quotes_and_no_negation_reason(self):  # fix2: 셸 치환 위험·블랙리스트 용어 제거
         for relative in GATE_DOCS:
@@ -61,9 +64,9 @@ class ParallelGateDocsTests(unittest.TestCase):
         self.assertIn('parallel_spawn_hook.py', readme)
 
     def test_fix1_revoke_rule_in_skill(self):  # MEDIUM-2
-        skill = read('SKILL.md')
-        self.assertIn('--revoke', skill)
-        self.assertIn('해제', skill)
+        reference = read('references/special-gates.md')
+        self.assertIn('--revoke', reference)
+        self.assertIn('해제', reference)
 
     def test_every_contract_doc_references_the_gate(self):
         for relative in GATE_DOCS:
@@ -71,12 +74,24 @@ class ParallelGateDocsTests(unittest.TestCase):
                 self.assertIn('parallel_gate', read(relative))
 
     def test_skill_has_new_section_and_fallback_trigger(self):
-        skill = read('SKILL.md')
+        skill = read('references/special-gates.md')
         self.assertIn(SKILL_SECTION, skill)
-        fallback = [line for line in skill.splitlines() if '팬아웃 불가 하니스 폴백' in line]
+        routing = read('references/routing-handoff.md')
+        fallback = [line for line in routing.splitlines() if '팬아웃 불가 하니스 폴백' in line]
         self.assertEqual(len(fallback), 1)
         self.assertIn('스폰 자체가 불가능', fallback[0])
-        self.assertNotIn('스폰 병렬화 불가 환경', skill)
+        self.assertNotIn('스폰 병렬화 불가 환경', routing)
+
+    def test_model_routing_table_and_parallel_contract_survive_split(self):
+        routing = read('references/routing-handoff.md')
+        for marker in ('5케이스 허용 모델·effort 조합', 'gpt-6-luna', 'gpt-6.2-sol',
+                       'gemini-4-argon-medium', 'gpt-6.2-sol / medium'):
+            self.assertIn(marker, routing)
+        parallel = read('references/special-gates.md')
+        for marker in ('plans.json', 'DIRECTIVE_ALLOWLIST', 'onFailure', '6시간',
+                       '스폰 자체가 불가능'):
+            self.assertIn(marker, parallel)
+        self.assertIn('references/special-gates.md', read('SKILL.md'))
 
     def test_gate_count_updated_in_readme_and_gates(self):
         for relative in ('README.md', 'GATES.md'):
@@ -89,7 +104,10 @@ class ParallelGateDocsTests(unittest.TestCase):
             with self.subTest(script=relative):
                 self.assertIn(relative, manifest)
         self.assertNotIn('scripts/test_parallel_contract_docs.py', manifest)
-        self.assertEqual(len(deploy_global.MIRROR_MANIFEST), 93)
+        self.assertIn('references/special-gates.md', deploy_global.MIRROR_MANIFEST)
+        for package_file in ('scripts/run_harness.py', 'scripts/harness/state.py',
+                             'scripts/router/policy.py', 'scripts/learning/engine.py'):
+            self.assertIn(package_file, deploy_global.MIRROR_MANIFEST)
 
 
 if __name__ == '__main__':

@@ -51,6 +51,8 @@ const state = {
   home: null,
   project: null,
   loading: false,
+  harnessStats: null,
+  harnessStatsLoading: false,
 };
 
 // 요청 토큰 게이트(D13·J5) — force는 항상 발사, 폴링은 in-flight 중 건너뜀,
@@ -147,6 +149,8 @@ function restoreHash() {
 function selectProject(id, fromRoute = false) {
   if (!state.projects.includes(id) || id === state.project) { return; }
   state.project = id;
+  state.harnessStats = null;
+  state.harnessStatsLoading = false;
   state.tasks = [];
   state.selected = [];
   state.expandedDecisions = [];
@@ -230,10 +234,12 @@ function renderPoll() {
   if (state.route.view === 'activity') {
     showView('view-activity');
     const container = document.getElementById('view-activity');
+    if (state.harnessStats === null && !state.harnessStatsLoading) { fetchHarnessStats(); }
     renderActivity(container, {
       active: state.tasks.filter((task) => ACTIVE_SET.has(task.phase)),
       cards: activityCards(),
       expanded: state.expandedDecisions,
+      harnessStats: state.harnessStats,
     }, actions);
   } else {
     showView('view-list');
@@ -318,6 +324,28 @@ async function fetchProjects() {
   }
 }
 
+async function fetchHarnessStats() {
+  if (!state.project || state.harnessStatsLoading) { return; }
+  const project = state.project;
+  state.harnessStatsLoading = true;
+  try {
+    const response = await fetch('/api/harness-stats' + '?project=' + encodeURIComponent(project));
+    if (!response.ok) { throw new Error(`api 상태 ${response.status}`); }
+    const data = await response.json();
+    if (project !== state.project || data.project !== project) { return; }
+    state.harnessStats = data;
+  } catch {
+    if (project !== state.project) { return; }
+    state.harnessStats = { unavailable: true, cost_usd: null,
+      cost_status: 'unknown_without_usage_evidence' };
+  } finally {
+    if (state.project === project) {
+      state.harnessStatsLoading = false;
+      if (state.route.view === 'activity') { renderPoll(); }
+    }
+  }
+}
+
 // D13 요청 토큰 — ① 폴링은 in-flight 중 건너뜀 ② force는 항상 발사
 // ③ 낡은 토큰의 응답은 폐기 ④ finally에서 pendingSeq === seq일 때만 해제
 // ⑤ project가 null(부팅 전)이면 발사 안 함 ⑥ 실패는 문구 표시 후 다음 폴링으로
@@ -332,6 +360,7 @@ async function fetchTasks({ force = false } = {}) {
     if (!response.ok) { throw new Error(`api 상태 ${response.status}`); }
     const payload = await response.json();
     if (!gate.isCurrent(seq)) { return { ok: false, status: response.status }; }
+    if (state.route.view === 'activity') { fetchHarnessStats(); }
     state.tasks = Array.isArray(payload.tasks) ? payload.tasks : [];
     state.connected = true;
     state.lastSuccessAt = new Date();

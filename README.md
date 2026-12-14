@@ -14,6 +14,20 @@
 Decision(티어 판정) → Requirement → Acceptance → Task → Evidence → Learning
 ```
 
+## 실행 계층 하네스
+
+`scripts/run_harness.py`는 모델 호출 없는 로컬 CLI다. 신규 작업은 `--policy router`로 로컬 판정하고 기존 세션에 위임하려면 `--policy legacy`를 지정한다.
+
+문서 S 작업 30회 측정에서 시작 및 시작·종료 합계 p95는 마운트된 저장소에서 195ms와 507ms, 리눅스 로컬에서 146ms와 388ms였다. 실제 프로젝트 테스트 시간은 별도다. 측정 원본은 저장소의 `docs/reports/supervised-{source,native}.json`에 있다.
+
+```bash
+python3 scripts/run_harness.py start <task-id> "<요청>" --allow <경로> --policy router
+python3 scripts/run_harness.py finish <task-id> [--run-tests]
+python3 scripts/run_harness.py stats
+```
+
+시작은 티어·위험·허용 경로를 기록하고, 종료는 변경 지문과 요구별 증거를 대조한다. 호출 관측이 없는 외부 모델·에이전트 수와 비용은 `unknown`이다. 새 설치·업그레이드는 배포 매니페스트에 포함된 `references/`와 `scripts/{harness,router,learning}/` 패키지를 함께 복사한 뒤 설치 검증기를 실행한다. CLI 계약은 [실행 계층 계획](docs/plans/execution-layers.md), 동작 상세는 [SKILL 참조 색인](SKILL.md)을 본다.
+
 ## 대시보드
 
 터미널 없이 브라우저에서 과업 상태를 본다.
@@ -64,11 +78,13 @@ python3 scripts/dashboard_autostart.py --workspace /mnt/d/DEV/acc0mplish   # 이
 
 | 경로 | 내용 |
 |------|------|
-| `SKILL.md` | 스킬 본체 — 티어 판정(§1)·라우팅 테이블(§2)·실행 제약(§3)·merge 권한(§4)·상태·인계 계약(§5)·타 하니스 매핑(§6)·Output Contract |
+| `SKILL.md` | 3~5천자 진입점 — 핵심 제약, 참조 선택표, 완료 계약 |
+| `references/` | 티어·인테이크, 특수 게이트, 모델/인계, 환경별 출력 상세. SKILL은 필요한 참조만 연다. |
 | `AGENTS.md` | 저장소 작업의 모델·에포트 정책과 역할 템플릿 오류 예방 규칙 |
 | `agents/` | Claude Code 역할 정의 11종(역할 10 + 온디맨드 `ops-supervisor`) |
 | `platforms/` | Codex·ChatGPT·Gemini(Antigravity) 실행 어댑터와 기타 하니스 파생 문서 |
 | `scripts/` | 전역 Codex·Gemini(Antigravity) 역할 라우팅·설치 검증 스크립트(verify_global_install.py·verify_gemini_install.py·test_gemini_routing.py 등) + jev 판단 계층 CLI(jev_judge.py·jev_modes.py — CLI 13종: tier·prune·escalation·memory-gate·stall·done·dup·loop·verify-run·watch·route·guard·intake) + 인테이크 게이트 CLI(intake_gate.py — 항상 켬 필수 계층) + Stagehand 게이트 CLI(stagehand_gate.py 3종) + 검증 핀 게이트 CLI(verify_pin.py + 실행 엔진 verify_exec.py) + 워크트리 수명주기 게이트 CLI(worktree_gate.py 4종: create·done·list·sweep — 디스크 보고·부산물 회수 포함) + 트리 소유 게이트 CLI(tree_gate.py 9종: claim·release·check·status·prune + r60 경로 claim path-claim·path-release·path-check·path-status) + 루프 탈출 게이트 CLI(neverstuck_gate.py — 결정론 무장 판정: 무브류 3회 게이트·S7 하드 시그널·선언탐색·취향 면제) + 스폰 워치독 CLI(spawn_watchdog.py — 무진행 10분→버스트 3회→사망 확정 보고) + 프롬프트 캐시 프로브 CLI(cache_probe.py — 세션 jsonl 캐시 히트 관측: usage 숫자 화이트리스트 6필드·message.id 중복 제거·exit 0/2) |
+| `scripts/run_harness.py` | 로컬 실행·증거 CLI. `--policy router` 기본, `--policy legacy` 호환 모드. 하위 `harness/`, `router/`, `learning/` 패키지 포함 |
 | `TESTS.md` | 검증 프로토콜·측정 결과·라운드별 개정 이력·재현 절차(방법론 원장 — r29 하드캡 분할 이후 게이트 과업 절은 TESTS-GATES.md로, r33 분할 이후 과거 라운드 r4~r17 기록은 TESTS-ARCHIVE.md로 이동) |
 | `TESTS-ARCHIVE.md` | 과거 라운드(r4~r17) 기록 아카이브(r33 내용 불변 순수 이동) |
 | `TESTS-GATES.md` | 게이트 과업별 검증 원장(r22~r28·r29) — 원 요구·계약 요지·RED/GREEN·회귀 증거 표 |
@@ -92,7 +108,9 @@ python3 scripts/deploy_global.py             # 실배포 — 게이트 전부 PA
 
 ```bash
 mkdir -p ~/.codex/skills/effort-router
-cp -R SKILL.md TESTS.md README.md agents platforms scripts ~/.codex/skills/effort-router/
+cp -R SKILL.md TESTS.md README.md GATES.md references agents platforms scripts ~/.codex/skills/effort-router/
+mkdir -p ~/.codex/skills/effort-router/docs/plans
+cp docs/plans/execution-layers.md ~/.codex/skills/effort-router/docs/plans/
 
 mkdir -p ~/.codex/agents
 cp platforms/codex-agents/*.toml ~/.codex/agents/
@@ -222,7 +240,7 @@ python3 ~/.gemini/config/skills/effort-router/scripts/verify_gemini_install.py -
 export TYPESAFE_API_KEY='<본인 키>'
 ```
 
-미설정 시 스킬은 기존 프로세스로 동작한다 — jev는 선택 계층이며, 키 부재 시 jev_judge.py는 exit 1 폴백 신호를 낸다. 사용 규칙(데이터 유출 면·감사 저장·권한 계약)은 SKILL.md의 '판단 계층(jev)' 절을 따른다.
+미설정 시 스킬은 기존 프로세스로 동작한다 — jev는 선택 계층이며, 키 부재 시 jev_judge.py는 exit 1 폴백 신호를 낸다. 사용 규칙(데이터 유출 면·감사 저장·권한 계약)은 references/special-gates.md의 jev 절을 따른다.
 
 `unset TYPESAFE_API_KEY`가 즉시 비활성 스위치다(호출 전 폴백). 키 로테이션 시 셸 프로파일의 모든 export 지점을 함께 갱신한다. 판단 모드는 **CLI 13종** — tier·prune·escalation·memory-gate·stall 기본 5종 + 채택 판정 8종(done·dup·loop·verify-run·watch·route·guard·intake).
 
@@ -230,7 +248,7 @@ export TYPESAFE_API_KEY='<본인 키>'
 
 | 가능 (채택) | 근거 |
 |------------|------|
-| CLI 기본 5종 — tier·prune·escalation·stall·memory-gate | 각 실험 통과 (SKILL.md jev 절) |
+| CLI 기본 5종 — tier·prune·escalation·stall·memory-gate | 각 실험 통과 (references/special-gates.md의 jev 절) |
 | CLI 채택 7종 — done(done 조건 충족)·dup(todo 중복/우산)·loop(도구 루프)·verify-run(검증 이행)·watch(PR 코멘트 watch급)·route(스폰 역할 배치)·guard(프롬프트 가드) | 실험 채택 → 모드화 이식(템플릿 바이트 일치·스모크 7/7 판정 일치) |
 
 | 불가 (확정) | 이유 |
@@ -241,11 +259,11 @@ export TYPESAFE_API_KEY='<본인 키>'
 | 권위 오염 필터 | conf 유지한 채 판단 이동 — 서술 위생(state 위생)이 1차 방어 |
 | noul 수치 보간 | 방향 신호 — 임계 통과/실패만, 0.4~0.6은 판단 보류 |
 
-설계 원칙: 질문 쪼개기 · 판별 소재 질문 내장 · 사실 필드(이력·신호)로 주기 · 예외 조건 미리 적기. 상세 원리·한계 표는 SKILL.md '판단 계층(jev)' 절 참조.
+설계 원칙: 질문 쪼개기 · 판별 소재 질문 내장 · 사실 필드(이력·신호)로 주기 · 예외 조건 미리 적기. 상세 원리·한계 표는 [special-gates 참조](references/special-gates.md)의 jev 절.
 
 ### 게이트 8종 (선택 계층 + 인테이크)
 
-반복 실패를 막는 결정론 스크립트들. 아래 5종은 전부 선택 계층 — 안 쓰면 기존 프로세스 그대로 동작한다. 유일 예외는 **인테이크(r42)** — 모든 코딩 착수 전 항상 발동하는 필수 계층이다(SKILL.md §0).
+반복 실패를 막는 결정론 스크립트들. 아래 5종은 전부 선택 계층 — 안 쓰면 기존 프로세스 그대로 동작한다. 유일 예외는 **인테이크(r42)** — 모든 코딩 착수 전 항상 발동하는 필수 계층이다(references/intake-risk.md).
 
 | 게이트 | 뭐 하는 거 | 기본 명령 |
 |---|---|---|
@@ -259,7 +277,7 @@ export TYPESAFE_API_KEY='<본인 키>'
 | 병렬 요금제 게이트·스폰 훅 (r66) | 동시 서브에이전트 2개 이상은 요금제 선언(plans.json) ∧ 명시 병렬 지시 ∧ 허가 기록일 때만 — Claude Code는 PreToolUse 훅이 허가 없는 2번째 스폰을 거부 | `scripts/parallel_gate.py --platform <하니스> --count N --save docs/task-id/<task-id>/ --directive=- <<'EOF'`(다음 줄 발화 원문 + `EOF`) |
 
 - 종료코드 공통: **0 통과 · 1 확인 의무(무시 금지) · 2 오류**. 예외: `parallel_gate`는 exit 2를 JSON `decision=bypass_glm`일 때만 쓰고, 그 밖의 오류는 전부 exit 1(serial)이다.
-- CLI 플래그·JSON 스키마·한계 전문: [GATES.md](GATES.md) · 계약(사용 시점·권한·폴백): SKILL.md 각 게이트 절
+- CLI 플래그·JSON 스키마·한계 전문: [GATES.md](GATES.md) · 계약(사용 시점·권한·폴백): SKILL 참조 선택표가 가리키는 references/의 해당 게이트 절
 
 ### HTML 대시보드 (r37)
 

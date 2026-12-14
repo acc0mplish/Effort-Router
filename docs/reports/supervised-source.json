@@ -1,0 +1,69 @@
+{
+  "benchmark": "local S start/finish CLI policy comparison",
+  "date_utc": "2026-12-14",
+  "limitations": [
+    "Temporary project contains a single README and measures documentation-only S work.",
+    "Sequential warm-cache process timings include Python startup and local filesystem effects.",
+    "External model and agent calls are unobservable to this CLI and therefore remain unknown; zero applies only to harness-initiated calls.",
+    "This benchmark does not validate code-test selection latency, cold cache, concurrent runs, or production repository scale."
+  ],
+  "policies": {
+    "legacy": {
+      "call_evidence_trials": {
+        "finish.external_agents=unknown": 30,
+        "finish.external_models=unknown": 30,
+        "finish.harness_agents=0": 30,
+        "finish.harness_models=0": 30,
+        "start.external_agents=unknown": 30,
+        "start.external_models=unknown": 30,
+        "start.harness_agents=0": 30,
+        "start.harness_models=0": 30
+      },
+      "finish_ms": {
+        "p50": 303.31,
+        "p95": 325.487
+      },
+      "finish_statuses": {
+        "verified": 30
+      },
+      "start_finish_ms": {
+        "p50": 480.512,
+        "p95": 532.752
+      },
+      "start_ms": {
+        "p50": 181.851,
+        "p95": 201.003
+      },
+      "trials": 30
+    },
+    "router": {
+      "call_evidence_trials": {
+        "finish.external_agents=unknown": 30,
+        "finish.external_models=unknown": 30,
+        "finish.harness_agents=0": 30,
+        "finish.harness_models=0": 30,
+        "start.external_agents=unknown": 30,
+        "start.external_models=unknown": 30,
+        "start.harness_agents=0": 30,
+        "start.harness_models=0": 30
+      },
+      "finish_ms": {
+        "p50": 290.798,
+        "p95": 333.484
+      },
+      "finish_statuses": {
+        "verified": 30
+      },
+      "start_finish_ms": {
+        "p50": 467.282,
+        "p95": 506.923
+      },
+      "start_ms": {
+        "p50": 170.131,
+        "p95": 194.74
+      },
+      "trials": 30
+    }
+  },
+  "trial_count_per_policy": 30
+}

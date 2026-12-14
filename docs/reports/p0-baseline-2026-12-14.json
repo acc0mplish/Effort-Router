@@ -1,0 +1,55 @@
+{
+  "additional_agent_processes": 0,
+  "additional_model_calls": 0,
+  "baseline_version": 1,
+  "cache_state": "warm sequential samples; cold filesystem cache was not controllably measured",
+  "commit": "67b2f986d2453e63fca21c415ab7e8359e2857a8",
+  "date": "2026-12-14",
+  "document_sizes": {
+    "GATES.md": {
+      "bytes": 75353,
+      "characters": 49773
+    },
+    "README.md": {
+      "bytes": 36789,
+      "characters": 24484
+    },
+    "SKILL.md": {
+      "bytes": 135437,
+      "characters": 75419
+    }
+  },
+  "existing_policy_suites": [
+    "scripts/test_intake_gate.py",
+    "scripts/test_plan_routing.py",
+    "scripts/test_codex_routing.py",
+    "scripts/test_gemini_routing.py",
+    "scripts/test_model_combos.py"
+  ],
+  "limitations": [
+    "policy cases freeze existing expectations; no new router exists yet",
+    "timing values are environment-specific and are not budget claims",
+    "cold-cache timing is unavailable without host cache control"
+  ],
+  "local_check_timings": {
+    "intake_gate": {
+      "p50_ms": 145.064,
+      "p95_ms": 178.471,
+      "samples": 30
+    },
+    "tree_gate": {
+      "p50_ms": 196.543,
+      "p95_ms": 304.844,
+      "samples": 30
+    }
+  },
+  "policy_cases": 10,
+  "policy_fixture": "scripts/fixtures/policy-baseline.json",
+  "policy_source": "SKILL.md §1 and §2; execution-layers.md §7",
+  "policy_version": "current-skill-policy-2026-12-14",
+  "repository_size": {
+    "tracked_bytes": 29697108,
+    "tracked_files": 170
+  },
+  "timing_scope": "sequential subprocess wall time; includes interpreter startup"
+}

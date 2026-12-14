@@ -2,7 +2,9 @@
 
 effort-router 본문(SKILL.md)은 Codex와 ChatGPT를 1급 대상으로 하며, 본 디렉터리는 환경별 설치·운용 단편을 모은다.
 
-> 본 문서는 effort-router SKILL.md(§1 티어·§3 제약·§6 매핑)의 파생 축약 이식본이다 — 규칙 충돌 시 본문이 우선한다. 본문 갱신 시 본 파일도 파생 갱신한다.
+> 본 문서는 effort-router `SKILL.md` 진입점과 `references/` 정책의 파생 축약 이식본이다 — 충돌 시 기준 문서가 우선한다. 기준 문서 갱신 시 본 파일도 파생 갱신한다.
+
+실행 계층 하네스는 설치된 Skill의 `scripts/`와 [references](../SKILL.md)가 고른 세부 문서를 함께 요구한다. 인테이크·위험은 [intake-risk](../references/intake-risk.md), 게이트는 [special-gates](../references/special-gates.md), 인계는 [routing-handoff](../references/routing-handoff.md)다. 로컬 CLI는 신규 작업에 기본 `--policy router`를 적용하고 기존 세션 라우팅은 `--policy legacy`로 선택한다. Codex·Gemini별 실행 안내는 각 adapter section에 있다.
 
 ## 단일 소스 원칙
 

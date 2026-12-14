@@ -1,0 +1,23 @@
+{
+  "source": "SKILL.md §1 and §2; execution-layers.md §7",
+  "policy_version": "current-skill-policy-2026-12-14",
+  "existing_policy_suites": [
+    "scripts/test_intake_gate.py",
+    "scripts/test_plan_routing.py",
+    "scripts/test_codex_routing.py",
+    "scripts/test_gemini_routing.py",
+    "scripts/test_model_combos.py"
+  ],
+  "cases": [
+    {"id": "readme-typo", "request": "README typo only", "expected_tier": "S", "required": ["scope_check", "wording_comparison"], "forbidden": ["agent_call", "full_graph"]},
+    {"id": "local-calculation", "request": "Change one local calculation", "expected_tier": "S", "required": ["impact_analysis", "related_test_selection"]},
+    {"id": "two-file-extraction", "request": "Extract existing logic across two files; keep external contract", "expected_tier": "M", "required": ["local_impact", "contract_check", "standard_evidence"], "forbidden": ["unconditional_plan", "unconditional_adversarial_review"]},
+    {"id": "auth-change", "request": "Change authentication behavior", "expected_tier": "L", "required": ["plan", "adversarial_review"]},
+    {"id": "permission-change", "request": "Change authorization behavior", "expected_tier": "L", "required": ["plan", "adversarial_review"]},
+    {"id": "migration-change", "request": "Change a database migration", "expected_tier": "L", "required": ["plan", "adversarial_review"]},
+    {"id": "ci-gate-change", "request": "Change a CI gate", "expected_tier": "L", "required": ["plan", "adversarial_review"]},
+    {"id": "xl-core", "request": "Change XL core behavior", "expected_tier": "XL", "required": ["independent_review"]},
+    {"id": "no-start-finish", "request": "Finish without a start record", "expected_tier": "unverified", "required": ["start_record"], "forbidden": ["verified"]},
+    {"id": "missing-test-run", "request": "Pin succeeds but required test command was not run", "expected_tier": "unverified", "required": ["NOT_RUN"], "forbidden": ["verified"]}
+  ]
+}
