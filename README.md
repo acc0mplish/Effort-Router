@@ -67,8 +67,9 @@ python3 scripts/dashboard_autostart.py --workspace /mnt/d/DEV/acc0mplish   # 이
 
 ## 변경 이력
 
-최근 주요 변경 — 전체 기록(r1~r60·jev, r61~r66은 CHANGELOG 참조)은 [CHANGELOG.md](CHANGELOG.md) 참조.
+최근 주요 변경은 아래와 같다. 전체 기록은 [CHANGELOG.md](CHANGELOG.md)에서 확인할 수 있다.
 
+- **r67** (2026-12-14) — 로컬 라우팅과 증거 검증을 기본으로 적용하고 일반 과업의 별도 최종 리뷰를 XL로 한정했다. 관리 런처로 실행한 작업자는 10분마다 자동 보고하며 대시보드에서 진행 상황과 미처리 경보를 확인할 수 있다.
 - **r66** (2026-12-13) — 병렬 요금제 게이트: `scripts/parallel_gate.py`(요금제 선언 `~/.effort-router/plans.json` ∧ 명시 병렬 지시 ∧ 허가 기록 → 병렬, 그 외 직렬) + Claude Code 스폰 훅 `parallel_spawn_hook.py`(PreToolUse `Agent|Task` — 허가 없는 동시 2번째 스폰 거부, fail-closed)
 - **r60** (2026-11-18) — 경로 claim: `tree_gate.py path-claim|path-release|path-check|path-status` — 병렬 워크트리의 같은 경로 동시 쓰기를 배정 단계(전역 lock·상하위 겹침 거부)와 커밋 단계(`--staged`·opt-in pre-commit)에서 차단, 공용 문서는 메인 단일 writer
 - **r59** (2026-11-18) — Codex · ChatGPT 계획·검토·간이리뷰 모델 `gpt-6.2-sol`(`GPT-6.2-Sol` / `Sol 6.2`) 업그레이드: `gpt-6.1-sol / high` → `gpt-6.2-sol / high`(`plan-*`·`review-pr-xhigh`·`security-audit`), `gpt-6.1-sol / low` → `gpt-6.2-sol / low`(`review-pr-high`) 일괄 전환
