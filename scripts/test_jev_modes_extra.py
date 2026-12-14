@@ -12,6 +12,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import jev_modes
 from test_jev_modes import choice_responder, run_cli
 from test_jev_judge import MockJevServer

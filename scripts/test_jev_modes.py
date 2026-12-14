@@ -18,6 +18,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_jev_judge import FAKE_KEY, SCRIPT, MockJevServer, noul, valid_payload
 
 CASE_IDS = ('workload_surge_observed', 'harness_constraint_measured',

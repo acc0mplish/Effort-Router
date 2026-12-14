@@ -14,6 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import intake_gate as gate
 
 ROOT = Path(__file__).resolve().parents[1]

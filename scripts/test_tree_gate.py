@@ -366,6 +366,7 @@ class TreeGateTests(unittest.TestCase):
             self.assertIn('FAIL tree gate', result.stderr, f'subcommand #{index}')
             self.assertEqual(result.stdout, '', f'subcommand #{index}')
 
+    @unittest.skipIf(hasattr(os, 'geteuid') and os.geteuid() == 0, 'root는 chmod 0500을 무시해 쓰기 보호 전제가 성립하지 않음')
     def test_t12_registry_write_protected_fail_closed(self):
         # common-dir 쓰기 불가 → exit 2 fail-closed(chmod 0500 — ext4 /tmp 전제, r25 H1)
         repo = self.make_repo()

@@ -16,6 +16,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_jev_judge import FAKE_KEY, SCRIPT, MockJevServer
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -26,6 +26,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 
 # 단위 케이스는 모듈 직접 임포트 — 부재 시 수집 실패 = RED(M9).
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import worktree_artifacts as artifacts  # noqa: E402
 import worktree_gate_lib as lib  # noqa: E402
 

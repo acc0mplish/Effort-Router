@@ -10,6 +10,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import glm_slot_gate as gate
 
 ROOT = Path(__file__).resolve().parents[1]

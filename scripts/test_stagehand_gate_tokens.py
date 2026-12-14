@@ -15,6 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_jev_judge import MockJevServer
 from test_stagehand_gate import GATE, build_gate_env, run_gate, write_task
 
